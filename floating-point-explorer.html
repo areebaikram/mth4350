@@ -48,6 +48,27 @@
   table.steps td { font-family: var(--mono); padding: 3px 10px 3px 0; white-space: nowrap; border-top: 1px solid var(--faint); }
   table.steps tr.cur td { background: var(--frc-soft); }
   .scrollx { overflow-x: auto; }
+  #dsteps > div { padding: 0 14px 12px; }
+  .qrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 2px; }
+  .chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--faint); font-weight: 600; }
+  .iff { color: var(--muted); font-weight: 700; font-size: 1.3rem; }
+  .eqtag { font-size: .95rem; color: var(--muted); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; margin-left: 6px; white-space: nowrap; }
+  .verdict { font-size: 1.15rem; margin: 2px 0; }
+  .verdict .mono { font-weight: 700; }
+  .nextline { color: var(--muted); margin-top: 4px; }
+  details.why { background: none; margin: 8px 0 0; border-top: 1px solid var(--faint); border-radius: 0; }
+  details.why > summary { padding: 6px 0 0; font-weight: 600; font-size: .92rem; color: var(--muted); }
+  details.why > div { padding: 4px 0 0; font-size: .95rem; line-height: 1.7; }
+  details.inner { background: none; margin: 10px 0 0; border-top: 1px solid var(--faint); border-radius: 0; }
+  details.inner > summary { padding: 8px 0 4px; margin: 0; }
+  .secq { text-transform: none; letter-spacing: 0; font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .88rem; color: var(--muted); }
+  .legend > span { display: inline-flex; align-items: center; gap: 5px; }
+  .legend i { display: inline-block; }
+  .lg-tri { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 11px solid var(--carry); }
+  .lg-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--hl); border: 1px solid var(--ink); }
+  .lg-gap { width: 18px; height: 3px; background: var(--carry); }
+  .lg-half { width: 0; height: 14px; border-left: 2px dashed var(--frc); }
   h1 { font-size: 1.35rem; margin: 0 0 8px; }
   .mono { font-family: var(--mono); }
   .note { color: var(--muted); font-size: .92rem; }
@@ -147,26 +168,26 @@
       <div class="col">
         <div class="focus" id="cfocus"></div>
         <div class="focus" id="csofar"></div>
-        <div class="panel">
-          <div class="sec">Picture: the total so far on a number line</div>
-          <svg id="cline" viewBox="0 0 640 112" role="img" aria-label="Total so far on a number line from 0 to 1"></svg>
-          <div class="note">Orange triangle: the number we want. Yellow dot: the total so far. The gap between them is the <b>leftover</b>.
-            Blue box: where the number must be. The dashed line splits it in half: the next step asks if the leftover reaches past that line (at least 1/2<sup>k</sup>).</div>
-        </div>
       </div>
       <div class="col">
         <div class="panel">
-          <div class="sec">Why does × 2 work? Zoom in on the ruler</div>
+          <div class="row" style="justify-content:space-between"><div class="sec" style="margin:0">Zoom in: the ruler stretches × 2 <span class="secq">· is 2<sup>k</sup> × leftover ≥ 1?</span></div>
+            <button class="act" id="rreplay" title="Replay this step">↻ Replay</button></div>
           <svg id="ruler" viewBox="0 0 640 200" role="img" aria-label="A ruler from 0 to 1 that stretches to 0 to 2"></svg>
           <div class="say" id="rcap"></div>
-          <div class="row" style="margin-top:6px"><button class="act" id="rreplay">↻ Replay this step</button></div>
-        </div>
-        <div class="panel">
-          <div class="sec">All the steps so far</div>
-          <div class="scrollx" id="csteps"></div>
+          <details class="inner" id="dzoomout">
+          <summary class="sec">Zoom out: the whole number line, 0 to 1 <span class="secq">· is leftover ≥ 1/2<sup>k</sup>?</span></summary>
+          <svg id="cline" viewBox="0 0 640 100" role="img" aria-label="Total so far on a number line from 0 to 1"></svg>
+          <div class="legend"><span><i class="lg-tri"></i>want</span><span><i class="lg-dot"></i>so far</span><span><i class="lg-gap"></i>leftover</span><span><i class="lg-half"></i><span>half the box = 1/2<sup>k</sup></span></span></div>
+          </details>
         </div>
       </div>
     </div>
+
+    <details id="dsteps">
+      <summary>All the steps so far</summary>
+      <div class="scrollx" id="csteps"></div>
+    </details>
 
     <details id="dalg">
       <summary>The algebra: each × 2 brings the next bit to the front</summary>
@@ -300,6 +321,10 @@
   function halfStr(k) { return decStr(5n ** BigInt(k), k); }                                          // 1/2^k in decimal
   function p2(k) { return "2<sup>" + k + "</sup>"; }
   function tval(st) { return decStr(st.times, C.d); }
+  var whyOpen = false;
+  function qchips(pk) {
+    return "<div class='qrow'><span class='chip'>leftover ≥ 1/" + pk + " ?</span><span class='iff'>⟺</span><span class='chip'>" + pk + " × leftover ≥ 1 ?</span></div>";
+  }
   function timesStr(st) {
     // e.g. 1.25 with the 1 underlined (the bit) and .25 highlighted (what we carry down)
     var ti = st.times / C.den, tf = st.times % C.den;
@@ -318,32 +343,32 @@
     // the one step we are on
     var f = "";
     if (C.num === 0n) f = "<div class='say'>There is nothing after the point. Done!</div>";
-    else if (n === 0) f = "<div class='lbl'>Start</div>" +
-      "<div class='say'>Each step asks one yes/no question: <b>is the leftover ≥ 1/2<sup>k</sup>?</b> " +
-      "<span class='note'>(leftover = what's still missing from <span class='mono'>" + fracPart + "</span>)</span> Yes → the bit is 1. No → the bit is 0.</div>" +
-      "<div class='q2'>leftover ≥ 1/2<sup>k</sup> &nbsp;⟺&nbsp; <b>2<sup>k</sup> × leftover ≥ 1</b> <span class='note'>(multiply both sides by 2<sup>k</sup>)</span></div>" +
-      "<div class='say'>The × 2 trick computes 2<sup>k</sup> × leftover for us: the digit in front of the point tells us if it's ≥ 1.</div>" +
-      "<div class='say note'>Press <b>Next step</b>.</div>";
+    else if (n === 0) f = "<div class='lbl'>Start</div>" + qchips("2<sup>k</sup>") +
+      "<div class='verdict' style='margin-top:6px'>yes → bit 1 &nbsp;·&nbsp; no → bit 0</div>" +
+      "<div class='nextline'>× 2 finds 2<sup>k</sup> × leftover. Press <b>Next step</b>.</div>";
     else {
       var st = C.steps[n - 1];
-      f = "<div class='lbl'>Step " + n + " <span style='text-transform:none'>· finding bit b<sub>" + n + "</sub></span></div>" +
-        "<div class='q'>Is the leftover ≥ 1/" + p2(n) + " = " + halfStr(n) + " ?</div>" +
-        "<div class='say'>leftover = " + (n === 1 ? "<span class='mono'>" + fracPart + "</span> <span class='note'>(no bits used yet)</span>" :
-          "<span class='mono'>" + fracPart + " − 0." + bitsTo(n - 1) + "<sub>2</sub> = " + fracPart + " − " + totalStr(n - 1) + " = <b>" + leftStr(n) + "</b></span>") + "</div>" +
-        "<div class='q2'>Multiply both sides by " + p2(n) + ". Same question: <b>is " + p2(n) + " × leftover ≥ 1?</b></div>" +
-        "<div class='eq'><span class='carry'>" + frac(st.before) + "</span> × 2 = " + timesStr(st) + "</div>" +
-        "<div class='say note'>" + (n === 1 ? "Here " + p2(1) + " × leftover is just " + fracPart + " × 2." :
-          "We carried <span class='mono'>" + frac(st.before) + "</span> = " + p2(n - 1) + " × leftover from the last step, so one more × 2 gives " + p2(n) + " × leftover.") + "</div>" +
-        "<div class='say'><span class='mono'>" + tval(st) + "</span>" + (st.bit ? " ≥ 1: <span class='yes'>yes</span>, so the bit is <span class='bitc'>1</span>." :
-          " &lt; 1: <span class='no'>no</span>, so the bit is <span class='bitc'>0</span>.") + "</div>";
-      if (st.after === 0n) f += "<div class='say'>Nothing is left after the point, so we stop. <b>Done!</b></div>";
-      else if (n === C.steps.length && C.repeatFrom) {
-        f += "<div class='say'>We would carry <span class='mono carry'>" + frac(st.after) + "</span> down next. But we already had <span class='mono carry'>" +
-          frac(st.after) + "</span> at step " + (C.steps.findIndex(function (x) { return x.before === st.after; }) + 1) + ". <b>The bits repeat forever.</b></div>";
-      } else if (n === C.steps.length) f += "<div class='say'>We stop here (" + MAXSTEPS + " bits).</div>";
-      else f += "<div class='say'>Carry <span class='mono carry'>" + frac(st.after) + "</span> down to the next step" + (st.bit ? " (drop the 1)" : "") + ".</div>";
+      f = "<div class='lbl'>Step " + n + " <span style='text-transform:none'>· bit b<sub>" + n + "</sub></span></div>" + qchips(p2(n)) +
+        "<div class='eq'><span class='carry'>" + frac(st.before) + "</span> × 2 = " + timesStr(st) + "<span class='eqtag'>= " + p2(n) + " × leftover</span></div>" +
+        "<div class='verdict'><span class='mono'>" + tval(st) + "</span> ≥ 1 ? " + (st.bit ? "<span class='yes'>yes</span>" : "<span class='no'>no</span>") +
+        " → bit <span class='bitc'>" + st.bit + "</span></div>";
+      if (st.after === 0n) f += "<div class='nextline'>nothing left → <b>done!</b></div>";
+      else if (n === C.steps.length && C.repeatFrom)
+        f += "<div class='nextline'>next would be <span class='mono carry'>" + frac(st.after) + "</span>, same as step " +
+          (C.steps.findIndex(function (x) { return x.before === st.after; }) + 1) + " → <b>repeats forever</b></div>";
+      else if (n === C.steps.length) f += "<div class='nextline'>stop at " + MAXSTEPS + " bits</div>";
+      else f += "<div class='nextline'>↓ carry <span class='mono carry'>" + frac(st.after) + "</span></div>";
+      f += "<details class='why'" + (whyOpen ? " open" : "") + "><summary>Why?</summary><div>" +
+        "leftover = " + (n === 1 ? "<span class='mono'>" + fracPart + "</span>" :
+          "<span class='mono'>" + fracPart + " − 0." + bitsTo(n - 1) + "<sub>2</sub> = " + fracPart + " − " + totalStr(n - 1) + " = <b>" + leftStr(n) + "</b></span>") + "<br>" +
+        "1/" + p2(n) + " = <span class='mono'>" + halfStr(n) + "</span><br>" +
+        (n === 1 ? p2(1) + " × leftover = " + fracPart + " × 2" :
+          "we carried <span class='mono carry'>" + frac(st.before) + "</span> = " + p2(n - 1) + " × leftover, so × 2 gives " + p2(n) + " × leftover") +
+        "</div></details>";
     }
     $("cfocus").innerHTML = f;
+    var wd = $("cfocus").querySelector("details.why");
+    if (wd) wd.ontoggle = function () { whyOpen = wd.open; };
 
     // the bits so far, and what they add up to
     var bits = bitsTo(n), done = n === C.steps.length;
@@ -375,8 +400,7 @@
         "<td><b>" + s2.bit + "</b></td></tr>";
     }
     $("csteps").innerHTML = L ? "<table class='steps'><tr><th>k</th><th>leftover</th><th>leftover ≥ 1/2<sup>k</sup>?</th>" +
-      "<th>2<sup>k</sup> × leftover<br><span style='font-weight:400'>(the × 2 way; ≥ 1?)</span></th><th>bit</th></tr>" + L + "</table>" +
-      "<div class='note' style='margin-top:6px'>Highlighted: what gets carried from one row to the next. In row k it equals 2<sup>k−1</sup> × that row's leftover, which is why one more × 2 gives 2<sup>k</sup> × leftover.</div>" :
+      "<th>2<sup>k</sup> × leftover<br><span style='font-weight:400'>(the × 2 way; ≥ 1?)</span></th><th>bit</th></tr>" + L + "</table>" :
       "<span class='note'>No steps yet.</span>";
 
     // number line picture
@@ -384,7 +408,9 @@
     var X0 = 20, X1 = 620, Y = 62, fv = Number(C.num) / Number(C.den);
     function X(x) { return X0 + x * (X1 - X0); }
     var lo = n ? Number(BigInt("0b" + bits)) / Math.pow(2, n) : 0, w = Math.pow(2, -n);
-    el("rect", { x: X(lo), y: Y - 20, width: Math.max(1.5, X(lo + w) - X(lo)), height: 28, fill: "var(--frc-soft)", stroke: "var(--frc)" }, svg);
+    // once the bits hit the number exactly, there's nowhere left to look, so drop the box
+    var exact = done && n > 0 && C.steps[n - 1].after === 0n;
+    if (!exact) el("rect", { x: X(lo), y: Y - 20, width: Math.max(1.5, X(lo + w) - X(lo)), height: 28, fill: "var(--frc-soft)", stroke: "var(--frc)" }, svg);
     if (!done) el("line", { x1: X(lo + w / 2), y1: Y - 24, x2: X(lo + w / 2), y2: Y + 8, stroke: "var(--frc)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
     if (fv - lo > 0) el("line", { x1: X(lo), y1: Y - 28, x2: X(fv), y2: Y - 28, stroke: "var(--carry)", "stroke-width": 3 }, svg);
     el("line", { x1: X0, y1: Y, x2: X1, y2: Y, stroke: "var(--line)", "stroke-width": 1.5 }, svg);
@@ -470,19 +496,12 @@
     el("line", { x1: X(xp), y1: Y - H / 2 - 4, x2: X(xp), y2: Y + H / 2, stroke: "var(--carry)", "stroke-width": 2.5 }, svg);
     el("text", { x: Math.min(Math.max(X(xp), 30), 610), y: Y - H / 2 - 26, "text-anchor": "middle", "font-size": 15, "font-weight": 700 }, svg, lab(xp));
 
-    // caption
+    // caption: one short line
     var c;
-    if (start) c = "The blue ruler is the original ruler from 0 to 1. The orange dot is <b>" + frac(C.num) + "</b>. Press <b>Next step</b>." +
-      "<div class='note' style='margin-top:4px'>Each step asks: is the leftover ≥ 1/2<sup>k</sup>? On the ruler that becomes: <b>after stretching, is the dot past 1?</b> " +
-      "The blue numbers always say where that spot is on the <b>original</b> ruler.</div>";
+    if (start) c = "<span class='note'>Orange dot = <b class='mono'>" + frac(C.num) + "</b> on the ruler from 0 to 1. Blue numbers = spots on the original ruler.</span>";
     else {
-      var after = rwin(k), dx = frac(st.before);
-      c = "<b>Step " + k + ".</b> " + (k > 1 ? "The ruler is zoomed in " + Math.pow(2, k - 1) + "×, so the dot at " + dx + " is " + p2(k - 1) + " × leftover. " :
-        "The dot at " + dx + " is the leftover. ") + "Stretch × 2: the dot moves to " + tval(st) + " = " + p2(k) + " × leftover. ";
-      if (t >= 1.999) c += bit ? "It's <b>past 1</b>, so " + p2(k) + " × leftover ≥ 1, that is, leftover ≥ 1/" + p2(k) + ": <b>bit 1</b>. Keep the right half and slide it back by 1: " + frac(st.after) + "." :
-        "It's <b>below 1</b>, so leftover &lt; 1/" + p2(k) + ": <b>bit 0</b>. Keep the left half: " + frac(st.after) + ".";
-      if (t >= 1.999) c += "<div class='note' style='margin-top:4px'>The ruler now shows " + lab(after.lo) + " to " + lab(after.lo + after.w) +
-        " of the original ruler (" + (k === 1 ? "half" : "1/" + Math.pow(2, k)) + " of it). Each step zooms in on the half with the dot.</div>";
+      c = "× 2: <span class='mono'>" + frac(st.before) + " → " + tval(st) + "</span>";
+      if (t >= 1.999) c += " &nbsp;·&nbsp; " + (bit ? "past 1? yes → <b>bit 1</b> &nbsp;·&nbsp; keep right half, slide back 1" : "past 1? no → <b>bit 0</b> &nbsp;·&nbsp; keep left half");
     }
     $("rcap").innerHTML = c;
   }
