@@ -29,11 +29,25 @@
   * { box-sizing: border-box; }
   html { background: var(--bg); }
   body {
-    margin: 0; padding: 12px 16px 24px; background: var(--bg); color: var(--ink);
+    margin: 0; padding: 10px 14px 20px; background: var(--bg); color: var(--ink);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
     font-size: 17px; line-height: 1.45; overflow-x: hidden;
   }
-  .wrap { max-width: 900px; margin: 0 auto; }
+  .wrap { max-width: 1440px; margin: 0 auto; }
+  /* two columns side by side on wide screens, stacked on narrow ones */
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; margin-bottom: 10px; }
+  .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .col > * { margin-bottom: 0 !important; }
+  @media (max-width: 880px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .sec { font-size: .85rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 6px; }
+  .q { font-size: 1.15rem; font-weight: 700; margin: 4px 0 6px; }
+  .q2 { margin: 2px 0; padding: 6px 10px; border-radius: 8px; background: var(--panel); }
+  .yes { color: var(--exp); font-weight: 700; } .no { color: var(--sgn); font-weight: 700; }
+  table.steps { border-collapse: collapse; font-size: .98rem; }
+  table.steps th { font-size: .82rem; font-weight: 700; color: var(--muted); text-align: left; padding: 2px 10px 4px 0; vertical-align: bottom; line-height: 1.25; }
+  table.steps td { font-family: var(--mono); padding: 3px 10px 3px 0; white-space: nowrap; border-top: 1px solid var(--faint); }
+  table.steps tr.cur td { background: var(--frc-soft); }
+  .scrollx { overflow-x: auto; }
   h1 { font-size: 1.35rem; margin: 0 0 8px; }
   .mono { font-family: var(--mono); }
   .note { color: var(--muted); font-size: .92rem; }
@@ -54,9 +68,9 @@
   .hide { display: none !important; }
 
   /* focus card */
-  .focus { background: var(--card); border: 2px solid var(--faint); border-radius: 12px; padding: 16px 18px; margin-bottom: 10px; }
+  .focus { background: var(--card); border: 2px solid var(--faint); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
   .focus .lbl { font-size: .85rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  .eq { font-family: var(--mono); font-size: 1.9rem; margin: 6px 0; }
+  .eq { font-family: var(--mono); font-size: 1.7rem; margin: 6px 0; overflow-wrap: anywhere; }
   .say { font-size: 1.08rem; margin: 4px 0; }
   .alg { margin-top: 8px; padding: 8px 12px; border-left: 4px solid var(--frc); background: var(--card); border-radius: 6px;
     font-size: 1.05rem; line-height: 2; }
@@ -129,24 +143,30 @@
 
     <div class="panel" id="cwhole"></div>
 
-    <div class="focus" id="cfocus"></div>
-
-    <div class="focus" id="csofar"></div>
-
-    <details id="dsteps">
-      <summary>All the steps so far</summary>
-      <div class="steplist" id="csteps"></div>
-    </details>
-
-    <details id="druler">
-      <summary>Why does × 2 work? Zoom in on the ruler</summary>
-      <div>
-        <svg id="ruler" viewBox="0 0 1000 190" role="img" aria-label="A ruler from 0 to 1 that stretches to 0 to 2"></svg>
-        <div class="say" id="rcap"></div>
-        <div class="row" style="margin-top:6px"><button class="act" id="rreplay">↻ Replay this step</button>
-          <span class="note">Each Next step plays the stretch while this section is open.</span></div>
+    <div class="grid">
+      <div class="col">
+        <div class="focus" id="cfocus"></div>
+        <div class="focus" id="csofar"></div>
+        <div class="panel">
+          <div class="sec">Picture: the total so far on a number line</div>
+          <svg id="cline" viewBox="0 0 640 112" role="img" aria-label="Total so far on a number line from 0 to 1"></svg>
+          <div class="note">Orange triangle: the number we want. Yellow dot: the total so far. The gap between them is the <b>leftover</b>.
+            Blue box: where the number must be. The dashed line splits it in half: the next step asks if the leftover reaches past that line (at least 1/2<sup>k</sup>).</div>
+        </div>
       </div>
-    </details>
+      <div class="col">
+        <div class="panel">
+          <div class="sec">Why does × 2 work? Zoom in on the ruler</div>
+          <svg id="ruler" viewBox="0 0 640 200" role="img" aria-label="A ruler from 0 to 1 that stretches to 0 to 2"></svg>
+          <div class="say" id="rcap"></div>
+          <div class="row" style="margin-top:6px"><button class="act" id="rreplay">↻ Replay this step</button></div>
+        </div>
+        <div class="panel">
+          <div class="sec">All the steps so far</div>
+          <div class="scrollx" id="csteps"></div>
+        </div>
+      </div>
+    </div>
 
     <details id="dalg">
       <summary>The algebra: each × 2 brings the next bit to the front</summary>
@@ -156,14 +176,6 @@
         <label class="note" style="display:inline-flex;gap:6px;align-items:center;margin-top:6px;cursor:pointer">
           <input type="checkbox" id="algnest"><span>Also show it as 2<sup>−1</sup>( … ), like the last page of the notes</span></label>
         <div id="algnested"></div>
-      </div>
-    </details>
-
-    <details id="dline">
-      <summary>Picture: the total so far on a number line</summary>
-      <div>
-        <svg id="cline" viewBox="0 0 1000 110" role="img" aria-label="Total so far on a number line from 0 to 1"></svg>
-        <div class="note">Orange triangle: the number we want. Yellow dot: the total so far. Blue box: where the number must be. Each step cuts the box in half.</div>
       </div>
     </details>
 
@@ -281,6 +293,13 @@
     return true;
   }
   function bitsTo(n) { return C.steps.slice(0, n).map(function (s) { return s.bit; }).join(""); }
+  // The question at step k: is the leftover >= 1/2^k?  Same as: is 2^k x leftover >= 1?
+  // leftover = number - 0.b1...b(k-1), and the value we carry into step k is 2^(k-1) x leftover.
+  function totalStr(m) { return m ? decStr(BigInt("0b" + bitsTo(m)) * 5n ** BigInt(m), m) : "0"; }   // 0.b1..bm in decimal
+  function leftStr(k) { return decStr(C.steps[k - 1].before * 5n ** BigInt(k - 1), C.d + k - 1); }    // leftover before step k
+  function halfStr(k) { return decStr(5n ** BigInt(k), k); }                                          // 1/2^k in decimal
+  function p2(k) { return "2<sup>" + k + "</sup>"; }
+  function tval(st) { return decStr(st.times, C.d); }
   function timesStr(st) {
     // e.g. 1.25 with the 1 underlined (the bit) and .25 highlighted (what we carry down)
     var ti = st.times / C.den, tf = st.times % C.den;
@@ -299,13 +318,24 @@
     // the one step we are on
     var f = "";
     if (C.num === 0n) f = "<div class='say'>There is nothing after the point. Done!</div>";
-    else if (n === 0) f = "<div class='lbl'>Start</div><div class='say'>Multiply <span class='mono carry'>" + fracPart +
-      "</span> by 2. The digit in front of the point will be the first bit.</div><div class='say note'>Press <b>Next step</b>.</div>";
+    else if (n === 0) f = "<div class='lbl'>Start</div>" +
+      "<div class='say'>Each step asks one yes/no question: <b>is the leftover ≥ 1/2<sup>k</sup>?</b> " +
+      "<span class='note'>(leftover = what's still missing from <span class='mono'>" + fracPart + "</span>)</span> Yes → the bit is 1. No → the bit is 0.</div>" +
+      "<div class='q2'>leftover ≥ 1/2<sup>k</sup> &nbsp;⟺&nbsp; <b>2<sup>k</sup> × leftover ≥ 1</b> <span class='note'>(multiply both sides by 2<sup>k</sup>)</span></div>" +
+      "<div class='say'>The × 2 trick computes 2<sup>k</sup> × leftover for us: the digit in front of the point tells us if it's ≥ 1.</div>" +
+      "<div class='say note'>Press <b>Next step</b>.</div>";
     else {
       var st = C.steps[n - 1];
-      f = "<div class='lbl'>Step " + n + "</div>" +
+      f = "<div class='lbl'>Step " + n + " <span style='text-transform:none'>· finding bit b<sub>" + n + "</sub></span></div>" +
+        "<div class='q'>Is the leftover ≥ 1/" + p2(n) + " = " + halfStr(n) + " ?</div>" +
+        "<div class='say'>leftover = " + (n === 1 ? "<span class='mono'>" + fracPart + "</span> <span class='note'>(no bits used yet)</span>" :
+          "<span class='mono'>" + fracPart + " − 0." + bitsTo(n - 1) + "<sub>2</sub> = " + fracPart + " − " + totalStr(n - 1) + " = <b>" + leftStr(n) + "</b></span>") + "</div>" +
+        "<div class='q2'>Multiply both sides by " + p2(n) + ". Same question: <b>is " + p2(n) + " × leftover ≥ 1?</b></div>" +
         "<div class='eq'><span class='carry'>" + frac(st.before) + "</span> × 2 = " + timesStr(st) + "</div>" +
-        "<div class='say'>The digit in front of the point is the next bit: <span class='bitc'>" + st.bit + "</span></div>";
+        "<div class='say note'>" + (n === 1 ? "Here " + p2(1) + " × leftover is just " + fracPart + " × 2." :
+          "We carried <span class='mono'>" + frac(st.before) + "</span> = " + p2(n - 1) + " × leftover from the last step, so one more × 2 gives " + p2(n) + " × leftover.") + "</div>" +
+        "<div class='say'><span class='mono'>" + tval(st) + "</span>" + (st.bit ? " ≥ 1: <span class='yes'>yes</span>, so the bit is <span class='bitc'>1</span>." :
+          " &lt; 1: <span class='no'>no</span>, so the bit is <span class='bitc'>0</span>.") + "</div>";
       if (st.after === 0n) f += "<div class='say'>Nothing is left after the point, so we stop. <b>Done!</b></div>";
       else if (n === C.steps.length && C.repeatFrom) {
         f += "<div class='say'>We would carry <span class='mono carry'>" + frac(st.after) + "</span> down next. But we already had <span class='mono carry'>" +
@@ -335,21 +365,28 @@
     }
     $("csofar").innerHTML = g;
 
-    // fold-away: every step, with the carry shown between steps
+    // every step as a table: the question, and the × 2 way of answering it
     var L = "";
     for (var j = 0; j < n; j++) {
-      var s2 = C.steps[j];
-      L += "<div>" + (j + 1) + ". <span class='carry'>" + frac(s2.before) + "</span> × 2 = " + timesStr(s2) + " → bit <b>" + s2.bit + "</b></div>";
-      if (j < n - 1) L += "<div class='carryline'>↓ carry <span class='carry mono'>" + frac(s2.after) + "</span> down</div>";
+      var s2 = C.steps[j], k2 = j + 1;
+      L += "<tr" + (k2 === n ? " class='cur'" : "") + "><td>" + k2 + "</td><td>" + leftStr(k2) + "</td>" +
+        "<td>≥ " + halfStr(k2) + "? " + (s2.bit ? "<span class='yes'>yes</span>" : "<span class='no'>no</span>") + "</td>" +
+        "<td><span class='carry'>" + frac(s2.before) + "</span> × 2 = " + timesStr(s2) + "</td>" +
+        "<td><b>" + s2.bit + "</b></td></tr>";
     }
-    $("csteps").innerHTML = L || "<span class='note'>No steps yet.</span>";
+    $("csteps").innerHTML = L ? "<table class='steps'><tr><th>k</th><th>leftover</th><th>leftover ≥ 1/2<sup>k</sup>?</th>" +
+      "<th>2<sup>k</sup> × leftover<br><span style='font-weight:400'>(the × 2 way; ≥ 1?)</span></th><th>bit</th></tr>" + L + "</table>" +
+      "<div class='note' style='margin-top:6px'>Highlighted: what gets carried from one row to the next. In row k it equals 2<sup>k−1</sup> × that row's leftover, which is why one more × 2 gives 2<sup>k</sup> × leftover.</div>" :
+      "<span class='note'>No steps yet.</span>";
 
-    // fold-away: number line picture
+    // number line picture
     var svg = $("cline"); svg.innerHTML = "";
-    var X0 = 30, X1 = 970, Y = 60, fv = Number(C.num) / Number(C.den);
+    var X0 = 20, X1 = 620, Y = 62, fv = Number(C.num) / Number(C.den);
     function X(x) { return X0 + x * (X1 - X0); }
     var lo = n ? Number(BigInt("0b" + bits)) / Math.pow(2, n) : 0, w = Math.pow(2, -n);
     el("rect", { x: X(lo), y: Y - 20, width: Math.max(1.5, X(lo + w) - X(lo)), height: 28, fill: "var(--frc-soft)", stroke: "var(--frc)" }, svg);
+    if (!done) el("line", { x1: X(lo + w / 2), y1: Y - 24, x2: X(lo + w / 2), y2: Y + 8, stroke: "var(--frc)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, svg);
+    if (fv - lo > 0) el("line", { x1: X(lo), y1: Y - 28, x2: X(fv), y2: Y - 28, stroke: "var(--carry)", "stroke-width": 3 }, svg);
     el("line", { x1: X0, y1: Y, x2: X1, y2: Y, stroke: "var(--line)", "stroke-width": 1.5 }, svg);
     [[0, "0"], [0.25, "¼"], [0.5, "½"], [0.75, "¾"], [1, "1"]].forEach(function (t) {
       el("line", { x1: X(t[0]), y1: Y, x2: X(t[0]), y2: Y + 8, stroke: "var(--line)" }, svg);
@@ -389,17 +426,17 @@
   function rulerFrame(k, t) {
     // k = the step being shown (0 = start); t in [0, 2]: 0-1 stretch, 1-2 keep one half
     var svg = $("ruler"); svg.innerHTML = "";
-    function X(v) { return 60 + v * 430; }
+    function X(v) { return 30 + v * 290; }
     var Y = 112, H = 30;
-    el("rect", { x: X(1), y: 20, width: X(2) - X(1), height: 140, fill: "var(--hl)", opacity: .16 }, svg);
-    el("text", { x: X(1.5), y: 38, "text-anchor": "middle", "font-size": 15, "font-weight": 700 }, svg, "past 1 → bit is 1");
-    el("text", { x: X(0.5), y: 38, "text-anchor": "middle", "font-size": 15, "font-weight": 700, style: "fill:var(--muted)" }, svg, "below 1 → bit is 0");
+    el("rect", { x: X(1), y: 26, width: X(2) - X(1), height: 134, fill: "var(--hl)", opacity: .16 }, svg);
+    el("text", { x: X(1.5), y: 46, "text-anchor": "middle", "font-size": 15, "font-weight": 700 }, svg, "past 1 → bit is 1");
+    el("text", { x: X(0.5), y: 46, "text-anchor": "middle", "font-size": 15, "font-weight": 700, style: "fill:var(--muted)" }, svg, "below 1 → bit is 0");
     el("line", { x1: X(0), y1: 160, x2: X(2), y2: 160, stroke: "var(--line)", "stroke-width": 1.5 }, svg);
     [0, 1, 2].forEach(function (v) {
       el("line", { x1: X(v), y1: 160, x2: X(v), y2: 168, stroke: "var(--line)" }, svg);
       el("text", { x: X(v), y: 184, "text-anchor": "middle", "font-size": 15 }, svg, String(v));
     });
-    el("line", { x1: X(1), y1: 20, x2: X(1), y2: 160, stroke: "var(--ink)", "stroke-dasharray": "5 4" }, svg);
+    el("line", { x1: X(1), y1: 26, x2: X(1), y2: 160, stroke: "var(--ink)", "stroke-dasharray": "5 4" }, svg);
 
     var start = k === 0, st = start ? null : C.steps[k - 1];
     var x0 = start ? Number(C.num) / Number(C.den) : Number(st.before) / Number(C.den);
@@ -426,22 +463,24 @@
     });
     if (!start) el("text", { x: X(0.5), y: 184, "text-anchor": "middle", "font-size": 13, style: "fill:var(--muted)" }, svg, "number line: value after × 2");
     var z = start ? 0 : t >= 1.999 ? k : k - 1;
-    el("text", { x: 6, y: 38, "text-anchor": "start", "font-size": 14, "font-weight": 700, style: "fill:var(--muted)" }, svg,
+    el("text", { x: 4, y: 16, "text-anchor": "start", "font-size": 14, "font-weight": 700, style: "fill:var(--muted)" }, svg,
       z ? "zoomed in " + Math.pow(2, z) + "×" : "whole ruler");
     var xp = x0 * scale + shift;
     el("circle", { cx: X(xp), cy: Y - H / 2 - 12, r: 8, fill: "var(--carry)", stroke: "var(--ink)" }, svg);
     el("line", { x1: X(xp), y1: Y - H / 2 - 4, x2: X(xp), y2: Y + H / 2, stroke: "var(--carry)", "stroke-width": 2.5 }, svg);
-    el("text", { x: Math.min(Math.max(X(xp), 40), 960), y: Y - H / 2 - 26, "text-anchor": "middle", "font-size": 15, "font-weight": 700 }, svg, lab(xp));
+    el("text", { x: Math.min(Math.max(X(xp), 30), 610), y: Y - H / 2 - 26, "text-anchor": "middle", "font-size": 15, "font-weight": 700 }, svg, lab(xp));
 
     // caption
     var c;
     if (start) c = "The blue ruler is the original ruler from 0 to 1. The orange dot is <b>" + frac(C.num) + "</b>. Press <b>Next step</b>." +
-      "<div class='note' style='margin-top:4px'>The blue numbers on the ruler always say where that spot is on the <b>original</b> ruler. They move with the ruler as it stretches.</div>";
+      "<div class='note' style='margin-top:4px'>Each step asks: is the leftover ≥ 1/2<sup>k</sup>? On the ruler that becomes: <b>after stretching, is the dot past 1?</b> " +
+      "The blue numbers always say where that spot is on the <b>original</b> ruler.</div>";
     else {
       var after = rwin(k), dx = frac(st.before);
-      c = "<b>Step " + k + ".</b> Stretch the ruler × 2: " + dx + " → " + lab(2 * x0) + ". ";
-      if (t >= 1.999) c += bit ? "It's <b>past 1, so the bit is 1</b>. Keep the right half and slide it back by 1: " + lab(2 * x0 - 1) + "." :
-        "It's <b>below 1, so the bit is 0</b>. Keep the left half: " + lab(2 * x0) + ".";
+      c = "<b>Step " + k + ".</b> " + (k > 1 ? "The ruler is zoomed in " + Math.pow(2, k - 1) + "×, so the dot at " + dx + " is " + p2(k - 1) + " × leftover. " :
+        "The dot at " + dx + " is the leftover. ") + "Stretch × 2: the dot moves to " + tval(st) + " = " + p2(k) + " × leftover. ";
+      if (t >= 1.999) c += bit ? "It's <b>past 1</b>, so " + p2(k) + " × leftover ≥ 1, that is, leftover ≥ 1/" + p2(k) + ": <b>bit 1</b>. Keep the right half and slide it back by 1: " + frac(st.after) + "." :
+        "It's <b>below 1</b>, so leftover &lt; 1/" + p2(k) + ": <b>bit 0</b>. Keep the left half: " + frac(st.after) + ".";
       if (t >= 1.999) c += "<div class='note' style='margin-top:4px'>The ruler now shows " + lab(after.lo) + " to " + lab(after.lo + after.w) +
         " of the original ruler (" + (k === 1 ? "half" : "1/" + Math.pow(2, k)) + " of it). Each step zooms in on the half with the dot.</div>";
     }
@@ -500,7 +539,7 @@
 
   function convStart() { if (anim) cancelAnimationFrame(anim); if (convSetup()) convDraw(); }
   $("cnext").onclick = function () {
-    if (C && C.shown < C.steps.length) { C.shown++; convDraw(); if ($("druler").open) animate(C.shown); }
+    if (C && C.shown < C.steps.length) { C.shown++; convDraw(); if (true) animate(C.shown); }
   };
   $("creset").onclick = convStart;
   $("cdec").addEventListener("input", convStart);
