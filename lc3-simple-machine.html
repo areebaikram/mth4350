@@ -31,6 +31,11 @@
   svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
   svg text.m { font-family: var(--mono); }
   svg .can { cursor: pointer; }
+  svg .info { cursor: pointer; }
+  svg .info:hover text { text-decoration: underline; }
+  #opnote { display: none; margin-top: 8px; background: #fff7e6; border: 1px solid #e8c37a; border-radius: 8px; padding: 8px 12px; font-size: .9rem; }
+  #opnote.show { display: block; }
+  #opnote button { float: right; margin-left: 10px; }
   details { margin-top: 10px; background: var(--panel); border-radius: 8px; padding: 8px 12px; }
   summary { cursor: pointer; font-weight: 600; }
   textarea { width: 100%; height: 170px; font-family: var(--mono); padding: 6px 8px; border-radius: 6px; border: 1px solid #888; margin-top: 6px; background: #fff; color: var(--ink); }
@@ -69,6 +74,10 @@
   <p id="unblank"><a href="#">Back to the applet</a> (print this page for a blank diagram)</p>
   <svg id="m" viewBox="0 0 1000 580" role="img" aria-label="Memory, PC, IR, registers, ALU and control"></svg>
   <div class="chrome">
+    <div id="opnote" role="note"><button class="btn" id="opnoteX" aria-label="Close">&times;</button><b>Simplified: the opcode doesn't really go to the ALU.</b>
+      In the real LC-3, the opcode goes to the <b>control unit</b>. Control decodes it and sends the ALU a 2-bit signal, <b>ALUK</b>,
+      that picks ADD, AND, NOT, or "pass the input through." The ALU never sees the opcode itself, and most opcodes
+      (like LD, BR, and TRAP) aren't ALU operations at all. This applet has no control unit, so the opcode wire takes a shortcut.</div>
     <details>
       <summary>Write your own instructions</summary>
       <p class="foot">One line each: ADD, AND, or NOT. Immediates go from #-16 to #15. Up to 9 instructions. A program with an immediate always shows the mux and sign extension. To choose a starting value, click a register in the picture before the first clock tick, as a simulator lets you do. Assembly has no line for that.</p>
@@ -304,6 +313,7 @@
     /* IR and what leaves it */
     h += wire('M790 212H945V322', exec ? 'data' : null) + slash(820, 212, 4, exec ? 'data' : null);
     h += txt(820, 228, 'opcode', { s: 10.5, a: 'middle', c: exec ? C.data : 'var(--muted)', w: exec ? 700 : 400 });
+    if (!blank) h += '<g class="info" id="opinfo">' + txt(898, 204, '\u24D8 simplified', { s: 10.5, a: 'middle', c: '#b45309', w: 700 }) + '</g>';
     if (exec) h += txt(939, 250, 'ALU does ' + ins.op, { s: 10.5, a: 'end', c: C.data, w: 700 });
     [['DR', 570, exec ? 'R' + ins.dr : null], ['SR1', 615, exec ? 'R' + ins.sr1 : null],
      ['SR2', 660, exec && ins.sr2 !== undefined ? 'R' + ins.sr2 : null]].forEach(function (f) {
@@ -434,6 +444,12 @@
   document.getElementById('optBits').addEventListener('change', draw);
   document.getElementById('optFull').addEventListener('change', draw);
   document.getElementById('m').addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('#opinfo')) {
+      var n = document.getElementById('opnote');
+      n.classList.toggle('show');
+      if (n.classList.contains('show')) n.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
     var g = e.target.closest ? e.target.closest('[data-r]') : null;
     if (g && !blank && st.ticks === 0) setStart(+g.getAttribute('data-r'));
   });
@@ -452,6 +468,7 @@
     draw();
   }
   window.addEventListener('hashchange', checkHash);
+  document.getElementById('opnoteX').addEventListener('click', function () { document.getElementById('opnote').classList.remove('show'); });
 
   usePreset();
   checkHash();
