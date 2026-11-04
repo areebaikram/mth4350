@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LC-3 Simple Machine</title>
+<style>
+  :root {
+    --addr: #7d28a0; --data: #1464d2; --ink: #1a1a1a; --muted: #5a5a66;
+    --line: #d5d5de; --bg: #ffffff; --panel: #f6f4f8; --hl: #ffd84d; --tint: #cfe0ff;
+    --f-op: #c2410c; --f-dr: #148240; --f-sr: #1464d2; --f-sr2: #0b7f8c; --f-imm: #c2187a; --f-none: #8a8a96;
+    --mono: ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0; padding: 12px 16px 32px; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: .95rem; line-height: 1.4; }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  .sub { color: var(--muted); margin: 0 0 10px; }
+  button, select, textarea { font: inherit; }
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .btn { border: 1px solid #888; background: #fff; color: var(--ink); border-radius: 6px; padding: 4px 11px; cursor: pointer; }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 700; padding: 5px 22px; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  select { padding: 4px 6px; border-radius: 6px; border: 1px solid #888; background: #fff; color: var(--ink); }
+  .opt { font-size: .9rem; display: inline-flex; gap: 4px; align-items: center; }
+  .say { background: var(--panel); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; min-height: 66px; }
+  .say b { display: block; }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+  svg text.m { font-family: var(--mono); }
+  svg .can { cursor: pointer; }
+  details { margin-top: 10px; background: var(--panel); border-radius: 8px; padding: 8px 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  textarea { width: 100%; height: 170px; font-family: var(--mono); padding: 6px 8px; border-radius: 6px; border: 1px solid #888; margin-top: 6px; background: #fff; color: var(--ink); }
+  #err { color: #c81e1e; font-weight: 600; font-size: .88rem; min-height: 1.3em; }
+  .foot { color: var(--muted); font-size: .86rem; margin: 10px 0 0; }
+  #unblank { display: none; margin: 8px 16px; font-size: .9rem; }
+  body.blank #unblank { display: block; }
+  body.blank { padding: 0; }
+  body.blank .chrome { display: none; }
+  @page { size: letter landscape; margin: .4in; }
+  @media print {
+    .chrome, #unblank { display: none !important; }
+    body { padding: 0; }
+    svg { width: 100%; max-height: 7.5in; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="chrome">
+    <h1>LC-3 Simple Machine</h1>
+    <p class="sub">Instructions are stored in memory as machine code: 16 bits of 0s and 1s. Each press is one clock tick. The wires show what is ready, and the yellow boxes are what the last tick stored.</p>
+    <div class="bar">
+      <select id="preset" aria-label="Example program"></select>
+      <button class="btn" id="reset">Start again</button>
+      <button class="btn" id="back">&#9664; Back</button>
+      <button class="btn primary" id="step">Clock tick &#9654;</button>
+      <span class="opt" id="ticks"></span>
+      <label class="opt"><input type="checkbox" id="optAsm" checked autocomplete="off"> Show assembly</label>
+      <label class="opt"><input type="checkbox" id="optBits" checked autocomplete="off"> Show bits</label>
+      <label class="opt"><input type="checkbox" id="optFull" autocomplete="off"> Show mux</label>
+      <a class="btn" href="#blank" id="blankLink" style="text-decoration:none">Blank diagram</a>
+    </div>
+    <div class="say" id="say" aria-live="polite"></div>
+  </div>
+  <p id="unblank"><a href="#">Back to the applet</a> (print this page for a blank diagram)</p>
+  <svg id="m" viewBox="0 0 1000 580" role="img" aria-label="Memory, PC, IR, registers, ALU and control"></svg>
+  <div class="chrome">
+    <details>
+      <summary>Write your own instructions</summary>
+      <p class="foot">One line each: ADD, AND, or NOT. Immediates go from #-16 to #15. Up to 9 instructions. A program with an immediate always shows the mux and sign extension. To choose a starting value, click a register in the picture before the first clock tick, as a simulator lets you do. Assembly has no line for that.</p>
+      <textarea id="src" spellcheck="false" autocomplete="off" aria-label="Program"></textarea>
+      <div id="err" role="alert"></div>
+      <button class="btn" id="load">Load this program</button>
+    </details>
+    <p class="foot"><b>This is a simpler machine than the real LC-3.</b> Here each step takes one clock tick, so an instruction takes 2 ticks. The real LC-3 also has a control unit that decides, at each tick, which boxes store. Its control has 59 states, and it reaches memory through two more registers, MAR and MDR. Its ADD takes at least 6 ticks: 5 to fetch and decode, and 1 to add. Waiting for memory can add more. The registers end up the same either way.</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ===== Machine ===== */
+  var ORIGIN = 0x3000, ROWS = 10, MAXI = ROWS - 1;
+  var OPS = { ADD: 1, AND: 5, NOT: 9 };
+
+  function hex(v) { return 'x' + (v & 0xFFFF).toString(16).toUpperCase().padStart(4, '0'); }
+  function bin(v) {
+    var s = (v & 0xFFFF).toString(2).padStart(16, '0');
+    return s.slice(0, 4) + ' ' + s.slice(4, 8) + ' ' + s.slice(8, 12) + ' ' + s.slice(12);
+  }
+  function sgn(v) { v &= 0xFFFF; return v >= 0x8000 ? v - 0x10000 : v; }
+
+  function parseReg(t) {
+    var m = /^R([0-7])$/i.exec(t);
+    return m ? +m[1] : null;
+  }
+  function parseImm(t) {
+    var v;
+    if (/^#-?\d+$/.test(t)) v = parseInt(t.slice(1), 10);
+    else if (/^x[0-9a-f]+$/i.test(t)) v = parseInt(t.slice(1), 16);
+    else return null;
+    return v;
+  }
+
+  /* Returns the list of instructions or throws a message. */
+  function assemble(text) {
+    var code = [];
+    text.split('\n').forEach(function (raw, n) {
+      var line = raw.split(';')[0].trim(), where = 'Line ' + (n + 1) + ': ';
+      if (!line) return;
+      if (/^R[0-7]\s*=/i.test(line)) throw where + 'assembly has no line like this. To set a starting value, click that register in the picture.';
+      var parts = line.replace(/,/g, ' ').trim().split(/\s+/), op = parts[0].toUpperCase();
+      if (!(op in OPS)) throw where + 'this applet only runs ADD, AND, and NOT.';
+      var a = parts.slice(1), dr = parseReg(a[0] || ''), sr1 = parseReg(a[1] || '');
+      if (dr === null || sr1 === null) throw where + 'expected registers R0 to R7.';
+      var ins = { op: op, dr: dr, sr1: sr1 }, word = (OPS[op] << 12) | (dr << 9) | (sr1 << 6);
+      if (op === 'NOT') {
+        if (a.length !== 2) throw where + 'NOT takes two registers.';
+        word |= 0x3F;
+        ins.asm = 'NOT R' + dr + ', R' + sr1;
+      } else {
+        if (a.length !== 3) throw where + op + ' takes three operands.';
+        var sr2 = parseReg(a[2]);
+        if (sr2 !== null) {
+          ins.sr2 = sr2;
+          word |= sr2;
+          ins.asm = op + ' R' + dr + ', R' + sr1 + ', R' + sr2;
+        } else {
+          var imm = parseImm(a[2]);
+          if (imm === null) throw where + 'the last operand should be a register or an immediate like #5.';
+          if (/^x/i.test(a[2]) ? imm > 15 : (imm < -16 || imm > 15)) throw where + a[2] + ' does not fit in 5 bits (-16 to 15).';
+          ins.imm = imm;
+          word |= 0x20 | (imm & 0x1F);
+          ins.asm = op + ' R' + dr + ', R' + sr1 + ', ' + a[2];
+        }
+      }
+      ins.word = word;
+      code.push(ins);
+    });
+    if (!code.length) throw 'There are no instructions to run.';
+    if (code.length > MAXI) throw 'Please use at most ' + MAXI + ' instructions.';
+    return code;
+  }
+
+  /* ===== State ===== */
+  var PRESETS = [
+    { name: 'Register mode', init: [3, 5], src: 'ADD R2, R0, R1\nAND R3, R0, R1\nNOT R4, R0\nADD R5, R2, R2\n' },
+    { name: 'Immediate mode', init: [], src: 'AND R0, R0, #0\nADD R0, R0, #7\nADD R1, R0, #-2\nAND R2, R1, #0\n' },
+    { name: 'Subtract: R2 = R1 - R0', init: [3, 5], src: 'NOT R2, R0\nADD R2, R2, #1\nADD R2, R1, R2\n' }
+  ];
+  var code = [], init = [0, 0, 0, 0, 0, 0, 0, 0], st, hist;
+  var blank = false, blankImm = false;
+
+  function usesImm() { return code.some(function (c) { return c.imm !== undefined; }); }
+
+  function fresh() {
+    return { pc: ORIGIN, ir: null, regs: init.slice(), state: 'fetch', ticks: 0, changed: {}, last: null };
+  }
+  function wordAt(i) { return code[i] ? code[i].word : 0; }
+
+  /* What the wires carry right now, before the next clock tick. */
+  function wiresNow() {
+    var i = st.pc - ORIGIN;
+    if (st.state === 'fetch') {
+      if (i >= code.length) return { kind: 'done' };
+      return { kind: 'fetch', i: i, addr: st.pc, word: wordAt(i), next: (st.pc + 1) & 0xFFFF };
+    }
+    var ins = code[st.ir], a = st.regs[ins.sr1], hasImm = ins.imm !== undefined, two = ins.sr2 !== undefined;
+    var b = hasImm ? (ins.imm & 0xFFFF) : (two ? st.regs[ins.sr2] : null), r;
+    var aName = 'R' + ins.sr1, bName = hasImm ? '#' + ins.imm : 'R' + ins.sr2;
+    if (ins.op === 'ADD') r = (a + b) & 0xFFFF;
+    else if (ins.op === 'AND') r = a & b;
+    else r = (~a) & 0xFFFF;
+    return { kind: 'exec', ins: ins, a: a, b: b, r: r, hasImm: hasImm, two: two,
+      text: ins.op === 'NOT' ? 'NOT ' + aName : aName + ' ' + ins.op + ' ' + bName };
+  }
+
+  function stepOnce() {
+    var w = wiresNow();
+    if (w.kind === 'done') return false;
+    var s = JSON.parse(JSON.stringify(st));
+    s.ticks += 1;
+    if (w.kind === 'fetch') {
+      s.ir = w.i;
+      s.pc = w.next;
+      s.state = 'exec';
+      s.changed = { pc: 1, ir: 1 };
+      s.last = 'That tick stored both boxes at once. The IR got the word at ' + hex(w.addr) + ', the old PC, and the PC became ' + hex(w.next) +
+        '. The instruction is in the IR, but it has not run yet.';
+    } else {
+      s.regs[w.ins.dr] = w.r;
+      s.state = 'fetch';
+      s.changed = { reg: w.ins.dr };
+      s.last = 'That tick stored ' + hex(w.r) + ' in R' + w.ins.dr + ', the result of ' + w.text + '. The PC and IR did not change.';
+    }
+    hist.push(st);
+    st = s;
+    return true;
+  }
+
+  /* ===== Drawing ===== */
+  var C = { wire: '#b9b9c6', addr: '#7d28a0', data: '#1464d2', ctl: '#c2410c' };
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function rowY(i) { return 122 + i * 38; }
+  function box(x, y, w, h, fill, extra) {
+    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="5" fill="' + (fill || '#fff') + '" stroke="#55555f" stroke-width="1.6" ' + (extra || '') + '/>';
+  }
+  function txt(x, y, t, o) {
+    o = o || {};
+    return '<text x="' + x + '" y="' + y + '" font-size="' + (o.s || 14) + '"' + (o.m ? ' class="m"' : '') +
+      (o.a ? ' text-anchor="' + o.a + '"' : '') + (o.w ? ' font-weight="' + o.w + '"' : '') +
+      (o.c ? ' style="fill:' + o.c + '"' : '') + (o.id ? ' id="' + o.id + '"' : '') + '>' + esc(t) + '</text>';
+  }
+  function wire(d, kind) {
+    var col = kind ? C[kind] : (blank ? '#6b6b76' : C.wire), mk = kind ? 'a-' + kind : 'a-wire';
+    return '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + (kind ? 3.6 : 2) + '" marker-end="url(#' + mk + ')"/>';
+  }
+  /* A bus slash with its width. vert = the wire runs up and down. */
+  function slash(x, y, n, on, vert) {
+    var col = on ? C[on] : (blank ? '#55555f' : '#8a8a96');
+    return '<path d="M' + (vert ? (x - 6) + ' ' + (y + 4) + 'L' + (x + 6) + ' ' + (y - 4) : (x - 4) + ' ' + (y + 6) + 'L' + (x + 4) + ' ' + (y - 6)) +
+      '" stroke="' + col + '" stroke-width="1.5" fill="none"/>' +
+      txt(vert ? x + 9 : x, vert ? y + 4 : y - 9, String(n), { s: 10, a: vert ? 'start' : 'middle', c: col });
+  }
+  /* A port name, with the live value under it. */
+  function port(x, y, name, val, kind) {
+    var col = kind ? C[kind] : 'var(--muted)';
+    return txt(x, y, name, { s: 11.5, a: 'middle', c: col, w: kind ? 700 : 400 }) +
+      (val === null || blank ? '' : txt(x, y + 29, val, { s: 12, a: 'middle', c: col, m: 1, w: 700 }));
+  }
+  function marker(id, col) {
+    return '<marker id="' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" markerUnits="strokeWidth" orient="auto-start-reverse">' +
+      '<path d="M0 0L10 5L0 10z" fill="' + col + '"/></marker>';
+  }
+
+  function fieldsOf(ins) {
+    var f = [{ n: 'opcode', k: 4, c: 'var(--f-op)' }, { n: 'DR', k: 3, c: 'var(--f-dr)' }, { n: 'SR1', k: 3, c: 'var(--f-sr)' }];
+    if (ins.op === 'NOT') f.push({ n: '', k: 6, c: 'var(--f-none)' });
+    else if (ins.imm !== undefined) f.push({ n: '', k: 1, c: 'var(--f-none)' }, { n: 'immediate', k: 5, c: 'var(--f-imm)' });
+    else f.push({ n: '', k: 3, c: 'var(--f-none)' }, { n: 'SR2', k: 3, c: 'var(--f-sr2)' });
+    return f;
+  }
+
+  function draw() {
+    var showAsm = document.getElementById('optAsm').checked, showBits = document.getElementById('optBits').checked;
+    var w = blank ? { kind: 'none' } : wiresNow(), ch = blank ? {} : st.changed, h = '';
+    var fetch = w.kind === 'fetch', exec = w.kind === 'exec', ins = exec ? w.ins : null;
+    var used = exec ? [ins.sr1].concat(ins.sr2 !== undefined ? [ins.sr2] : []) : [];
+    var hasImm = exec && w.hasImm, twoOps = exec && (w.hasImm || w.two);
+    var full = blank ? blankImm : (usesImm() || document.getElementById('optFull').checked);
+
+    h += '<defs>' + marker('a-wire', blank ? '#6b6b76' : C.wire) + marker('a-addr', C.addr) + marker('a-data', C.data) + marker('a-ctl', C.ctl) + '</defs>';
+
+    /* Memory: a window on a much longer list */
+    h += box(14, 14, 424, 552, '#fff') + txt(30, 42, 'Memory', { s: 17, w: 700 });
+    h += txt(424, 42, '65,536 locations, 12 shown', { s: 12, a: 'end', c: 'var(--muted)' });
+    function emptyRow(y, a) {
+      return '<rect x="24" y="' + (y - 17) + '" width="404" height="34" rx="3" fill="var(--panel)"/>' + txt(34, y + 5, a, { m: 1, s: 14, c: 'var(--addr)', w: 700 });
+    }
+    function dots(y) { return txt(50, y + 7, '⋮', { s: 22, a: 'middle', c: 'var(--muted)', w: 700 }); }
+    h += emptyRow(66, 'x0000') + dots(92);
+    if (!blank) {
+      h += txt(100, 96, showBits ? 'stored bits' : 'stored bits, in hex', { s: 11, c: 'var(--muted)', w: 600 });
+      if (showAsm) h += txt(showBits ? 268 : 212, 96, 'for us to read, not stored', { s: 11, c: 'var(--muted)', w: 600 });
+    }
+    for (var i = 0; i < ROWS; i++) {
+      var y = rowY(i), ins_i = blank ? null : code[i], isPC = !blank && st.pc - ORIGIN === i, read = fetch && w.i === i;
+      h += '<rect x="24" y="' + (y - 17) + '" width="404" height="34" rx="3" fill="' + (read ? 'var(--tint)' : 'var(--panel)') + '"' +
+        (isPC ? ' stroke="' + C.addr + '" stroke-width="2.4"' : '') + '/>';
+      h += txt(34, y + 5, hex(ORIGIN + i), { m: 1, s: 14, c: 'var(--addr)', w: 700 });
+      if (!blank) {
+        var word = ins_i ? ins_i.word : 0, on = ins_i ? 'var(--ink)' : '#a4a4b0';
+        if (showBits) h += txt(100, y + 5, bin(word), { m: 1, s: 12.5, c: on });
+        else h += txt(100, y + 5, hex(word), { m: 1, s: 14, c: on });
+        if (ins_i && showAsm) h += txt(showBits ? 268 : 212, y + 5, ins_i.asm, { m: 1, s: showBits ? 12.5 : 14, c: 'var(--muted)' });
+      }
+    }
+    h += dots(502) + txt(100, 507, 'Addresses are labels for us. They are not stored.', { s: 11, c: 'var(--muted)', w: 600 }) + emptyRow(538, 'xFFFF');
+
+    /* Processor outline */
+    h += '<rect x="522" y="14" width="466" height="552" rx="8" fill="none" stroke="#9a9aa6" stroke-width="1.5" stroke-dasharray="7 5"/>';
+    h += txt(536, 42, 'Processor', { s: 17, w: 700 });
+
+    /* Memory ports: PC goes in, the word comes out */
+    h += wire('M540 96H438', fetch ? 'addr' : null) + slash(530, 96, 16, fetch ? 'addr' : null);
+    h += port(488, 89, 'Address', fetch ? hex(w.addr) : null, fetch ? 'addr' : null);
+    h += wire('M438 200H540', fetch ? 'data' : null) + slash(449, 200, 16, fetch ? 'data' : null);
+    h += port(486, 193, 'Data out', fetch ? hex(w.word) : null, fetch ? 'data' : null);
+
+    /* PC and its 16-bit adder */
+    h += wire('M710 88H768', fetch ? 'addr' : null) + slash(735, 88, 16, fetch ? 'addr' : null);
+    h += wire('M750 108H768', null) + txt(743, 113, '1', { m: 1, s: 14, a: 'end', w: 700 });
+    h += wire('M803 70V54H625V74', fetch ? 'addr' : null) + slash(680, 54, 16, fetch ? 'addr' : null);
+    if (fetch) h += txt(745, 47, hex(w.next), { m: 1, s: 12, w: 700, a: 'middle', c: C.addr });
+    h += box(540, 74, 170, 46, ch.pc ? 'var(--hl)' : '#fff') + txt(552, 102, 'PC', { s: 16, w: 700 });
+    if (!blank) h += txt(698, 103, hex(st.pc), { m: 1, s: 18, w: 700, a: 'end', id: 'pc' });
+    h += box(768, 70, 70, 52, '#fff') + txt(803, 94, '+', { s: 20, w: 700, a: 'middle' }) + txt(803, 113, '16-bit adder', { s: 9.5, a: 'middle', c: 'var(--muted)' });
+
+    /* IR and what leaves it */
+    h += wire('M790 212H945V322', exec ? 'data' : null) + slash(820, 212, 4, exec ? 'data' : null);
+    h += txt(820, 228, 'opcode', { s: 10.5, a: 'middle', c: exec ? C.data : 'var(--muted)', w: exec ? 700 : 400 });
+    if (exec) h += txt(939, 250, 'ALU does ' + ins.op, { s: 10.5, a: 'end', c: C.data, w: 700 });
+    [['DR', 570, exec ? 'R' + ins.dr : null], ['SR1', 615, exec ? 'R' + ins.sr1 : null],
+     ['SR2', 660, exec && ins.sr2 !== undefined ? 'R' + ins.sr2 : null]].forEach(function (f) {
+      var k = f[2] ? 'data' : null;
+      h += wire('M' + f[1] + ' 236V316', k) + slash(f[1], 254, 3, k, true);
+      h += txt(f[1] + 6, 280, f[0], { s: 10.5, c: k ? C.data : 'var(--muted)', w: k ? 700 : 400 });
+      if (k) h += txt(f[1] + 6, 294, f[2], { m: 1, s: 11, w: 700, c: C.data });
+    });
+    if (full) {
+      h += wire('M739 236V256', hasImm ? 'data' : null) + slash(739, 245, 5, hasImm ? 'data' : null, true);
+      h += box(704, 256, 70, 24, '#fff') + txt(739, 272, 'sign extend', { s: 10, a: 'middle' });
+      h += wire('M774 268H850V322H864', hasImm ? 'data' : null) + slash(815, 268, 16, hasImm ? 'data' : null);
+      h += txt(816, 293, 'immediate', { s: 10.5, a: 'middle', c: hasImm ? C.data : 'var(--muted)' });
+      if (hasImm) h += txt(816, 307, hex(w.b), { m: 1, s: 11.5, w: 700, a: 'middle', c: C.data });
+    }
+
+    h += box(540, 166, 250, 70, ch.ir ? 'var(--hl)' : '#fff') + txt(552, 188, 'IR', { s: 16, w: 700 });
+    if (!blank) {
+      var cur = st.ir === null ? null : code[st.ir];
+      if (!cur) h += txt(778, 188, 'empty', { s: 13, c: 'var(--muted)', a: 'end', id: 'ir' });
+      else {
+        h += txt(778, 188, (showAsm ? cur.asm + '   ' : '') + hex(cur.word), { m: 1, s: 12.5, w: 700, a: 'end', id: 'ir' });
+        if (showBits) {
+          var bits = (cur.word).toString(2).padStart(16, '0'), x0 = 549, cw = 14.5, k = 0;
+          fieldsOf(cur).forEach(function (f) {
+            h += '<rect x="' + (x0 + k * cw) + '" y="196" width="' + (f.k * cw - 1) + '" height="20" rx="2" style="fill:' + f.c + '"/>';
+            for (var q = 0; q < f.k; q++) h += txt(x0 + (k + q) * cw + cw / 2 - .5, 211, bits[k + q], { m: 1, s: 12.5, w: 700, a: 'middle', c: '#fff' });
+            if (f.n) h += txt(x0 + (k + f.k / 2) * cw, 229, f.n, { s: 10.5, a: 'middle', c: f.c, w: 700 });
+            k += f.k;
+          });
+        }
+      }
+    }
+
+    /* Registers: two read ports, one write port */
+    h += box(540, 316, 252, 192, 'var(--panel)') + txt(550, 335, 'Registers', { s: 15, w: 700 });
+    var can = !blank && st.ticks === 0;
+    if (can) h += txt(782, 335, 'click to set a starting value', { s: 10.5, a: 'end', c: 'var(--muted)' });
+    for (var r = 0; r < 8; r++) {
+      var cx = 548 + (r > 3 ? 122 : 0), cy = 342 + (r % 4) * 40;
+      var fill = ch.reg === r ? 'var(--hl)' : (used.indexOf(r) >= 0 ? 'var(--tint)' : '#fff');
+      h += '<g data-r="' + r + '"' + (can ? ' class="can"' : '') + '>' + box(cx, cy, 118, 36, fill) + txt(cx + 8, cy + 24, 'R' + r, { s: 14, w: 700 });
+      if (!blank) {
+        h += txt(cx + 76, cy + 24, hex(st.regs[r]), { m: 1, s: 13, a: 'end', id: 'r' + r });
+        h += txt(cx + 112, cy + 23, String(sgn(st.regs[r])), { m: 1, s: 11.5, a: 'end', c: 'var(--muted)' });
+      }
+      h += '</g>';
+    }
+
+    /* Source 2 or immediate, then the ALU */
+    var two = exec && w.two;
+    if (full) {
+      h += wire('M792 354H864', two ? 'data' : null) + slash(852, 354, 16, two ? 'data' : null);
+      h += '<path d="M864 304L888 318V358L864 372Z" fill="#fff" stroke="#55555f" stroke-width="1.6"/>' + txt(876, 342, 'mux', { s: 8.5, a: 'middle' });
+      h += wire('M876 292V310', exec ? 'data' : null) + txt(876, 276, 'IR[5]', { s: 10.5, a: 'middle', c: exec ? C.data : 'var(--muted)', w: exec ? 700 : 400 }) + (exec ? txt(876, 288, '= ' + ((ins.word >> 5) & 1), { s: 10.5, a: 'middle', c: C.data, w: 700 }) : '');
+      h += wire('M888 338H910', twoOps ? 'data' : null);
+    } else h += wire('M792 354H910', two ? 'data' : null) + slash(870, 354, 16, two ? 'data' : null);
+    h += txt(820, 348, 'Source 2', { s: 10, a: 'middle', c: two ? C.data : 'var(--muted)', w: two ? 700 : 400 });
+    if (two) h += txt(820, 369, hex(w.b), { m: 1, s: 11.5, w: 700, a: 'middle', c: C.data });
+    h += wire('M792 412H910', exec ? 'data' : null) + slash(890, 412, 16, exec ? 'data' : null);
+    h += txt(840, 406, 'Source 1', { s: 10, a: 'middle', c: exec ? C.data : 'var(--muted)', w: exec ? 700 : 400 });
+    if (exec) h += txt(840, 427, hex(w.a), { m: 1, s: 11.5, w: 700, a: 'middle', c: C.data });
+    h += box(910, 322, 70, 110, '#fff') + txt(945, 382, 'ALU', { s: 16, w: 700, a: 'middle' });
+
+    /* Result goes back to one register */
+    h += wire('M945 432V540H666V508', exec ? 'data' : null) + slash(880, 540, 16, exec ? 'data' : null);
+    h += txt(780, 533, 'Destination', { s: 11, a: 'middle', c: exec ? C.data : 'var(--muted)', w: exec ? 700 : 400 });
+    if (exec) h += txt(780, 556, hex(w.r) + ' \u2192 R' + ins.dr + ' at next tick', { m: 1, s: 11.5, w: 700, a: 'middle', c: C.data });
+
+    document.getElementById('m').innerHTML = h;
+  }
+
+  function sayNow() {
+    var el = document.getElementById('say'), w = wiresNow(), done = w.kind === 'done';
+    var head = done ? 'End of this example.' :
+      'Step: ' + (st.state === 'fetch' ? 'Fetch' : 'Execute') + '. Before the clock ticks, which boxes will change?';
+    el.innerHTML = '<b>' + esc(head) + '</b>' + esc(st.last || 'The PC holds the address of the next instruction. The wires already show what is ready, but nothing is stored until the clock ticks.') +
+      (done ? ' A real program would end with HALT, which we will see soon. Without it, the computer would keep fetching.' : '');
+    var fb = document.getElementById('optFull'), must = usesImm();
+    if (must) fb.checked = true;
+    fb.disabled = must;
+    document.getElementById('step').disabled = done;
+    document.getElementById('back').disabled = !hist.length;
+    document.getElementById('ticks').textContent = 'Ticks: ' + st.ticks;
+  }
+  function render() { draw(); sayNow(); }
+
+  function load(text) {
+    code = assemble(text);
+    hist = [];
+    st = fresh();
+    render();
+  }
+
+  /* Starting values, set by clicking a register before the first tick. */
+  function setStart(r) {
+    var msg = 'Starting value for R' + r + ' (like 5, -3, or x00FF):', cur = String(sgn(init[r]));
+    for (;;) {
+      var t = window.prompt(msg, cur);
+      if (t === null) return;
+      t = t.trim();
+      var v = /^x[0-9a-f]{1,4}$/i.test(t) ? parseInt(t.slice(1), 16) : (/^#?-?\d+$/.test(t) ? parseInt(t.replace('#', ''), 10) : NaN);
+      if (!isNaN(v) && v >= -32768 && v <= 65535) { init[r] = v & 0xFFFF; st = fresh(); hist = []; render(); return; }
+      msg = 'Please enter a 16-bit number for R' + r + ', like 5, -3, or x00FF:';
+    }
+  }
+
+  /* ===== Wiring ===== */
+  var sel = document.getElementById('preset'), src = document.getElementById('src'), err = document.getElementById('err');
+  PRESETS.forEach(function (p, i) {
+    var o = document.createElement('option');
+    o.value = i; o.textContent = p.name;
+    sel.appendChild(o);
+  });
+  function usePreset() {
+    var p = PRESETS[+sel.value];
+    src.value = p.src;
+    err.textContent = '';
+    init = [0, 0, 0, 0, 0, 0, 0, 0];
+    p.init.forEach(function (v, i) { init[i] = v; });
+    load(src.value);
+  }
+  sel.addEventListener('change', usePreset);
+  document.getElementById('step').addEventListener('click', function () { if (stepOnce()) render(); });
+  document.getElementById('back').addEventListener('click', function () { if (hist.length) { st = hist.pop(); render(); } });
+  document.getElementById('reset').addEventListener('click', function () { hist = []; st = fresh(); render(); });
+  document.getElementById('optAsm').addEventListener('change', draw);
+  document.getElementById('optBits').addEventListener('change', draw);
+  document.getElementById('optFull').addEventListener('change', draw);
+  document.getElementById('m').addEventListener('click', function (e) {
+    var g = e.target.closest ? e.target.closest('[data-r]') : null;
+    if (g && !blank && st.ticks === 0) setStart(+g.getAttribute('data-r'));
+  });
+  document.getElementById('blankLink').addEventListener('click', function (e) {
+    e.preventDefault();
+    location.hash = '#blank' + (usesImm() || document.getElementById('optFull').checked ? '-imm' : '');
+  });
+  document.getElementById('load').addEventListener('click', function () {
+    try { load(src.value); err.textContent = ''; }
+    catch (e) { err.textContent = typeof e === 'string' ? e : 'Something went wrong with that program.'; }
+  });
+  function checkHash() {
+    blank = location.hash.indexOf('#blank') === 0;
+    blankImm = location.hash.indexOf('imm') >= 0;
+    document.body.classList.toggle('blank', blank);
+    draw();
+  }
+  window.addEventListener('hashchange', checkHash);
+
+  usePreset();
+  checkHash();
+})();
+</script>
+</body>
+</html>

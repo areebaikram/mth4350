@@ -83,6 +83,32 @@
   .carrybit { position: absolute; font-family: var(--mono); font-size: .75rem; color: var(--muted); text-align: center; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .88rem; color: var(--muted); margin-top: 8px; }
   .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; margin-right: 4px; border: 1.5px solid; }
+
+  /* stored bits (sign | exponent | fraction) */
+  .fieldrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0; }
+  .fieldrow .nm { font-weight: 700; min-width: 5.5em; }
+  .fld { display: inline-flex; flex-wrap: wrap; gap: 3px; font-family: var(--mono); }
+  .fld span { padding: 1px 5px; border-radius: 4px; border: 1px solid var(--faint); background: var(--card); }
+  .fld .fe { background: color-mix(in srgb, var(--hl) 35%, var(--card)); }
+  .fld.ra span { border-color: var(--a); } .fld.rb span { border-color: var(--b); } .fld.rs span { border-color: var(--ink); }
+  .fieldnote { margin: 6px 0 0; font-size: 1rem; }
+
+  /* the hardware diagram */
+  #hwsvg { width: 100%; max-width: 960px; display: block; margin: 4px auto 0; }
+  #hwsvg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+  #hwsvg .t { font-size: 14px; font-weight: 700; text-anchor: middle; }
+  #hwsvg .st { font-size: 12px; fill: var(--muted); text-anchor: middle; }
+  #hwsvg .v { font-family: var(--mono); font-size: 12px; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+  #hwsvg .rl { font-size: 13px; font-weight: 600; }
+  #hwsvg .fl { font-size: 10px; fill: var(--muted); text-anchor: middle; }
+  #hwsvg .cb { font-family: var(--mono); text-anchor: middle; dominant-baseline: central; }
+  #hwsvg .blk { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  #hwsvg .blk.future { stroke-dasharray: 5 4; opacity: .55; }
+  #hwsvg .blk.on { fill: color-mix(in srgb, var(--hl) 30%, var(--card)); stroke: var(--ink); stroke-width: 3; }
+  #hwsvg .w { fill: none; stroke: var(--faint); stroke-width: 1.5; }
+  #hwsvg .w.live { stroke: var(--line); stroke-width: 2; }
+  #hwsvg .w.now { stroke: var(--ink); stroke-width: 2.5; }
+  #hwsvg .cell { stroke-width: 1; }
 </style>
 </head>
 <body>
@@ -94,14 +120,16 @@
     <label for="inb"><b>B:</b></label><input type="text" id="inb" value="0.1875">
     <label for="prec"><b>Keep:</b></label>
     <select id="prec">
-      <option value="4" selected>4 significant bits (to see the idea)</option>
-      <option value="24">24 significant bits (IEEE single)</option>
-      <option value="53">53 significant bits (IEEE double)</option>
+      <option value="4" selected>4 significant bits (8-bit format, bias 7)</option>
+      <option value="24">24 significant bits (IEEE single, 32 bits)</option>
+      <option value="53">53 significant bits (IEEE double, 64 bits)</option>
     </select>
   </div>
   <div class="panel row" style="padding-top:8px; padding-bottom:8px">
     <span class="note">Try:</span><span class="row" id="presets" style="gap:5px"></span>
   </div>
+
+  <div class="panel" id="fields"></div>
 
   <div class="panel">
     <div class="gridwrap">
@@ -124,6 +152,16 @@
       <button class="act" id="replay">↻ Replay</button>
     </div>
   </div>
+
+  <details id="hw">
+    <summary>Show the hardware</summary>
+    <div>
+      <svg id="hwsvg" viewBox="0 0 960 670" role="img" aria-label="Block diagram of the floating-point adder"></svg>
+      <div class="note" style="margin-top:6px">Simplified: signs and special values are not shown. The highlighted block is the current step.
+        The exponent subtractor is an integer adder like the one from Part 1 (add the two's complement negative).
+        The right shifter is built from muxes.</div>
+    </div>
+  </details>
 
   <details>
     <summary>Exact answer vs. stored answer</summary>
@@ -247,7 +285,8 @@
   function drawAll() {
     var g = $("grid"), lab = $("labels");
     g.innerHTML = ""; lab.innerHTML = "";
-    if (!W) { $("now").innerHTML = "<div class='say'>Type two numbers that are not 0.</div>"; $("done").innerHTML = ""; $("exact").innerHTML = ""; return; }
+    if (!W) { $("now").innerHTML = "<div class='say'>Type two numbers that are not 0.</div>"; $("done").innerHTML = ""; $("exact").innerHTML = "";
+      $("fields").innerHTML = ""; $("hwsvg").innerHTML = ""; return; }
     var L = layout(), st = W.step, big = W.big, small = W.small;
     var height = st >= 5 ? ROWS.r + CH + 6 : st >= 3 ? ROWS.s + CH + 6 : ROWS.b + CH + 6;
     g.style.width = gridWidth(L) + "px"; g.style.height = height + "px";
@@ -303,8 +342,10 @@
     var labs = [];
     var nameBig = W.swap ? "B" : "A", nameSmall = W.swap ? "A" : "B";
     labs.push([ROWS.a, nameBig + " = " + binForm(big)]);
+    function shortBits(b) { return b.length > 10 ? b.slice(0, 8) + "<span class='more'>(+" + (b.length - 8) + " more bits)</span>" : b; }
     var shifted = W.d === 0 ? binForm(small) : (small.s ? "−" : "") + (W.d <= 8 && P <= 8 ?
       "0." + "0".repeat(W.d - 1) + bits(small.M, P).replace(/0+$/, "") :
+      W.d <= 8 ? "0." + "0".repeat(W.d - 1) + shortBits(bits(small.M, P).replace(/0+$/, "")) :
       "0.<span class='more'>(" + (W.d - 1) + " zeros, then " + nameSmall + "'s bits)</span>") + "<sub>2</sub> × 2" + sup(big.e);
     labs.push([ROWS.b, nameSmall + " = " + (st === 1 ? binForm(small) : shifted)]);
     if (st >= 3) labs.push([ROWS.s, (W.sameSign ? "sum" : "difference")]);
@@ -357,6 +398,8 @@
     W.animate = false;
 
     explain(L);
+    drawFields();
+    drawHW();
     // keep the window in view
     var sc = $("scroller"); if (st <= 1) sc.scrollLeft = 0;
   }
@@ -367,12 +410,13 @@
     var nb = W.swap ? "B" : "A", ns = W.swap ? "A" : "B";
     var lostBits = bits(small.M, P).split("").filter(function (b, j) { return small.e - j < big.e - (P - 1) && b === "1"; }).length;
     var T = [
-      ["Write both numbers in normalized binary",
+      ["Compare exponents",
        "<div class='say'>" + nb + " = " + binForm(big) + " and " + ns + " = " + binForm(small) + ".</div>" +
        ((W.A.M !== null && Number(W.A.M) * Math.pow(2, W.A.e - (P - 1)) * (W.A.s ? -1 : 1) !== W.xa) || (Number(W.B.M) * Math.pow(2, W.B.e - (P - 1)) * (W.B.s ? -1 : 1) !== W.xb) ?
          "<div class='note'>(With only " + P + " significant bits, the numbers you typed were already rounded a little.)</div>" : "") +
-       "<div class='say'>The bits are lined up by their leading 1, but the exponents are different (" + big.e + " and " + small.e + "). We can't add them like this.</div>"],
-      ["Make the exponents match",
+       "<div class='say'>The bits are lined up by their leading 1, but the exponents are different (" + big.e + " and " + small.e + "). We can't add them like this.</div>" +
+       "<div class='say'>The difference of the exponents is " + d + ". (See the exponent fields under <b>Stored bits</b>.)</div>"],
+      ["Shift the smaller one right",
        "<div class='say'>Rewrite " + ns + " with exponent " + big.e + ": its bits slide <b>" + d + " place" + (d === 1 ? "" : "s") + " to the right</b>.</div>" +
        (lostBits ? "<div class='say'>Only " + P + " bits fit. <b style='color:var(--red)'>The red bits slid past the edge.</b>" +
          (lostBits === P ? " That's <b>all</b> of " + ns + "!" : "") + "</div>" : "<div class='say'>Every bit of " + ns + " still fits. Nothing is lost.</div>")],
@@ -417,6 +461,154 @@
   }
   function exactSum() { return (W.S === 0n ? "" : W.big.s ? "−" : "") + pow2dec(W.S, W.u); }
 
+  /* ---------- stored bits: sign | exponent | fraction ---------- */
+  // the format follows the "Keep" menu: 4 bits = the 8-bit HW format, 24 = IEEE single, 53 = IEEE double
+  function fmt() {
+    return P === 4 ? { E: 4, bias: 7, N: 8, name: "8-bit format: 1 sign bit, 4 exponent bits, 3 fraction bits, bias 7" } :
+           P === 24 ? { E: 8, bias: 127, N: 32, name: "IEEE single precision: 1 sign bit, 8 exponent bits, 23 fraction bits, bias 127" } :
+                      { E: 11, bias: 1023, N: 64, name: "IEEE double precision: 1 sign bit, 11 exponent bits, 52 fraction bits, bias 1023" };
+  }
+  function fieldOK(f) { return f >= 1 && f <= Math.pow(2, fmt().E) - 2; }   // all 0s and all 1s are saved for special values
+  function enc(n) {
+    var F = fmt();
+    if (!n) return { s: "0", ex: "0".repeat(F.E), fr: "0".repeat(P - 1), ok: true };
+    var f = n.e + F.bias, ok = fieldOK(f);
+    return { s: String(n.s), ex: ok ? bits(BigInt(f), F.E) : "?".repeat(F.E), fr: bits(n.M, P).slice(1), ok: ok };
+  }
+  function g4(s) { return s.replace(/(.{4})(?=.)/g, "$1 "); }               // groups of 4, like the notes
+  function hexOf(c) { return c.ok ? "x" + BigInt("0b" + c.s + c.ex + c.fr).toString(16).toUpperCase().padStart(fmt().N / 4, "0") : "?"; }
+  function fldHTML(c, cls) {
+    return "<span class='fld " + cls + "'><span class='fs'>" + c.s + "</span><span class='fe'>" + g4(c.ex) + "</span><span class='ff'>" + g4(c.fr) + "</span></span>";
+  }
+  function valOf(n) { return n ? (n.s ? "−" : "") + shortDec(pow2dec(n.M, n.e - (P - 1))) : "0"; }
+  function plain(h) { return h.replace(/<sup>(.*?)<\/sup>/g, "^$1").replace(/<[^>]+>/g, ""); }
+  function regVal(n) {
+    // short value for a register label: long decimals become "≈ 3.14" (the stored value is not exactly what was typed)
+    var v = valOf(n);
+    return /more digits/.test(v) ? "≈ " + plain(v.replace(/<span class='more'>.*?<\/span>/, "")).replace(/0+$/, "").slice(0, 10) : "= " + plain(v);
+  }
+  function neg(x) { return x < 0 ? "−" + (-x) : String(x); }
+
+  function drawFields() {
+    var F = fmt(), st = W.step, res = W.res;
+    var ca = enc(W.A), cb = enc(W.B), cbig = W.swap ? cb : ca, csm = W.swap ? ca : cb;
+    var nb = W.swap ? "B" : "A", ns = W.swap ? "A" : "B";
+    function row(nm, c, cls, n) {
+      return "<div class='fieldrow'><span class='nm'>" + nm + "</span>" + fldHTML(c, cls) +
+        "<span class='mono'>" + hexOf(c) + "</span><span>= " + valOf(n) + "</span>" +
+        (c.ok ? "" : "<span style='color:var(--red)'>The exponent " + neg(n.e) + " does not fit in this format.</span>") + "</div>";
+    }
+    var h = "<div class='lbl'>Stored bits (" + F.name + ")</div>" + row("A", ca, "ra", W.A) + row("B", cb, "rb", W.B);
+    if (ca.ok && cb.ok) {
+      h += "<div class='fieldnote'><b>Compare exponents:</b> subtract the exponent fields, " + nb + "'s minus " + ns + "'s: " +
+        "<span class='mono'>" + g4(cbig.ex) + " − " + g4(csm.ex) + " = " + g4(bits(BigInt(W.d), F.E)) + "</span> = " + W.d + ". " +
+        "<span class='note'>The biases cancel: (" + neg(W.big.e) + " + " + F.bias + ") − (" + neg(W.small.e) + " + " + F.bias + ") = " + W.d + ".</span></div>";
+      if (st >= 4) {
+        if (!res) h += "<div class='fieldnote'><b>Normalize:</b> the answer is 0. It is stored as all 0s.</div>";
+        else {
+          var fN = res.kS + F.bias, chg = res.kS - W.big.e;
+          h += "<div class='fieldnote'><b>Normalize:</b> the exponent field " + (chg === 0 ?
+            "stays <span class='mono'>" + g4(cbig.ex) + "</span>." :
+            "goes from <span class='mono'>" + g4(cbig.ex) + "</span> to <span class='mono'>" + (fieldOK(fN) ? g4(bits(BigInt(fN), F.E)) : "?") + "</span> (" +
+            (chg > 0 ? "+1, because the sum carried" : "−" + (-chg) + ", because the leading bits cancelled") + ").") + "</div>";
+        }
+      }
+      if (st >= 5) {
+        if (res && res.e !== res.kS) h += "<div class='fieldnote'>Rounding up made it 10.000…, so the exponent goes up 1 more.</div>";
+        h += row("Result", enc(res), "rs", res);
+      }
+    }
+    $("fields").innerHTML = h;
+  }
+
+  /* ---------- the hardware (a block diagram; the current step's block is highlighted) ---------- */
+  function cpt(s) {
+    // shorten a long bit string for a wire label
+    if (s.length <= 16) return s;
+    var rest = s.slice(12).replace(/\./g, "");
+    return s.slice(0, 12) + (/^0*$/.test(rest) ? " (+" + rest.length + " 0s)" : " (+" + rest.length + " bits)");
+  }
+  function sigStr(n) { var b = bits(n.M, P); return b[0] + "." + b.slice(1); }
+  function drawHW() {
+    var F = fmt(), st = W.step, res = W.res, big = W.big, small = W.small, d = W.d;
+    var ca = enc(W.A), cb = enc(W.B), cr = enc(res), cbig = W.swap ? cb : ca;
+    var cw = F.N === 8 ? 34 : F.N === 32 ? 13 : 6.6, RH = 26, o = [];
+    function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+    o.push('<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--line)"/></marker></defs>');
+    function wire(pts, step, label, lx, ly, anchor) {
+      var cls = "w" + (st === step ? " now" : st > step ? " live" : "");
+      o.push('<polyline class="' + cls + '" points="' + pts.map(function (p) { return p.join(","); }).join(" ") + '" marker-end="url(#ah)"/>');
+      if (label && st >= step) o.push('<text class="v" x="' + lx + '" y="' + ly + '"' + (anchor ? ' text-anchor="' + anchor + '"' : "") + '>' + esc(label) + '</text>');
+    }
+    function block(x, y, w, h, steps, title, sub) {
+      var cls = "blk" + (steps.indexOf(st) >= 0 ? " on" : st < steps[0] ? " future" : "");
+      o.push('<rect class="' + cls + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="8"/>');
+      o.push('<text class="t" x="' + (x + w / 2) + '" y="' + (y + h / 2 - 3) + '">' + esc(title) + '</text>');
+      o.push('<text class="st" x="' + (x + w / 2) + '" y="' + (y + h / 2 + 13) + '">' + esc(sub) + '</text>');
+    }
+    function expC(x0) { return x0 + cw * (1 + F.E / 2); }
+    function fracC(x0) { return x0 + cw * (1 + F.E + (P - 1) / 2); }
+    function reg(x0, y, c, name, color, filled, below) {
+      var all = c.s + c.ex + c.fr;
+      for (var i = 0; i < F.N; i++) {
+        var fill = i >= 1 && i <= F.E ? "color-mix(in srgb, var(--hl) 35%, var(--card))" : "var(--card)";
+        o.push('<rect class="cell" x="' + (x0 + i * cw) + '" y="' + y + '" width="' + cw + '" height="' + RH + '" style="fill:' + fill + ';stroke:' + color + '"/>');
+        if (filled && cw >= 10) o.push('<text class="cb" x="' + (x0 + i * cw + cw / 2) + '" y="' + (y + RH / 2) + '" style="font-size:' + (cw >= 30 ? 16 : 11) + 'px">' + all[i] + '</text>');
+      }
+      var fy = below ? y + RH + 12 : y - 5;
+      if (cw >= 10) o.push('<text class="fl" x="' + (x0 + cw / 2) + '" y="' + fy + '">s</text>');
+      o.push('<text class="fl" x="' + expC(x0) + '" y="' + fy + '">exponent</text>');
+      o.push('<text class="fl" x="' + fracC(x0) + '" y="' + fy + '">fraction</text>');
+      o.push('<text class="rl" x="' + x0 + '" y="' + (below ? y + RH + 30 : y - 22) + '">' + esc(name) + '</text>');
+    }
+
+    // the two input registers
+    var A0 = 20, B0 = 500, RY = 40;
+    reg(A0, RY, ca, "Register A " + regVal(W.A) + "  (" + hexOf(ca) + ")", "var(--a)", true, false);
+    reg(B0, RY, cb, "Register B " + regVal(W.B) + "  (" + hexOf(cb) + ")", "var(--b)", true, false);
+    var aE = expC(A0), bE = expC(B0), aF = fracC(A0), bF = fracC(B0), y0 = RY + RH;
+
+    // step 1: compare exponents
+    block(30, 120, 195, 46, [1], "Exponent subtractor", "subtract the exponent fields");
+    wire([[aE, y0], [aE, 118]], 1);
+    wire([[bE, y0], [bE, 84], [200, 84], [200, 118]], 1);
+    var dLab = "d = " + (ca.ok && cb.ok && d < Math.pow(2, F.E) ? g4(bits(BigInt(d), F.E)) + " = " : "") + d;
+    wire([[225, 143], [418, 143]], 1, "bigger exponent: " + (W.swap ? "B" : "A"), 232, 137);
+    wire([[150, 166], [150, 243], [418, 243]], 1, dLab, 158, 237);
+    wire([[70, 166], [70, 443], [418, 443]], 1, "exponent field " + g4(cbig.ex), 80, 437);
+
+    // step 2: the smaller one goes to the shifter (the implied 1 comes back here)
+    block(420, 120, 480, 46, [2], "Swap (muxes)", "the smaller one goes to the shifter");
+    wire([[aF, y0], [aF, 104], [460, 104], [460, 118]], 1, cpt("1." + ca.fr), aF + 8, 100);
+    wire([[bF, y0], [bF, 118]], 1, cpt("1." + cb.fr), bF + 6, 100);
+    block(420, 220, 220, 46, [2], "Right shifter", "shift by d");
+    wire([[500, 166], [500, 218]], 2, cpt(sigStr(small)), 506, 197);
+    wire([[780, 166], [780, 318]], 2, cpt(sigStr(big)), 786, 250);
+    var shifted = d === 0 ? cpt(sigStr(small)) : d <= 6 ? cpt("0." + "0".repeat(d - 1) + bits(small.M, P)) :
+      "0.(" + (d - 1) + " 0s)" + bits(small.M, P).slice(0, 4) + (P > 4 ? " (+" + (P - 4) + " bits)" : "");
+    wire([[530, 266], [530, 318]], 2, shifted, 536, 297);
+
+    // step 3: add the significands
+    block(420, 320, 480, 46, [3], "Significand adder", W.sameSign ? "add" : "the signs are different, so subtract");
+    var sumStr = "0";
+    if (W.S > 0n) {
+      var topK = W.S.toString(2).length - 1 + W.u, hiK = Math.max(topK, big.e); sumStr = "";
+      for (var k = hiK; k >= W.u; k--) { sumStr += String((W.S >> BigInt(k - W.u)) & 1n); if (k === big.e) sumStr += "."; }
+    }
+    wire([[530, 366], [530, 418]], 3, cpt(sumStr), 536, 397);
+
+    // step 4: normalize; step 5: round, then write the result register
+    block(420, 420, 220, 46, [4], "Normalize", "shift to 1.xxx, fix the exponent");
+    wire([[530, 466], [530, 498]], 4, res ? cpt("1." + W.S.toString(2).slice(1)) : "0", 536, 487);
+    block(480, 500, 160, 46, [5], "Round", "keep " + P + " bits");
+    var R0 = 560 - (fracC(0)), rE = expC(R0), nE = res ? (fieldOK(res.kS + F.bias) ? g4(bits(BigInt(res.kS + F.bias), F.E)) : "?") : g4("0".repeat(F.E));
+    wire([[440, 466], [440, 580], [rE, 580], [rE, 598]], 4, "exponent field " + nE, 434, 574, "end");
+    wire([[560, 546], [560, 598]], 5, cpt(cr.fr), 566, 577);
+    reg(R0, 600, cr, "Result register" + (st >= 5 ? " " + regVal(res) + "  (" + hexOf(cr) + ")" : ""), "var(--ink)", st >= 5, true);
+
+    $("hwsvg").innerHTML = o.join("");
+  }
+
   /* ---------- controls ---------- */
   $("next").onclick = function () { if (W && W.step < 5) { W.step++; W.animate = W.step === 2; drawAll(); } };
   $("back").onclick = function () { if (W && W.step > 1) { W.step--; drawAll(); } };
@@ -424,7 +616,7 @@
   ["ina", "inb"].forEach(function (id) { $(id).addEventListener("input", setup); });
   $("prec").onchange = setup;
   var PRESETS = [
-    ["Activity Q14: 1.111×2³ + 1.1×2⁻³", "15", "0.1875", "4"],
+    ["a bit falls off: 15 + 0.1875", "15", "0.1875", "4"],
     ["carry: 1.111 + 1.0", "1.875", "1", "4"],
     ["fits: 1.5 + 0.75", "1.5", "0.75", "4"],
     ["notes: 0.5 + 0.4375", "0.5", "0.4375", "24"],
