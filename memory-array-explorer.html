@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory Array Explorer</title>
+<style>
+  :root {
+    --addr: #7d28a0;
+    --din: #1464d2;
+    --dout: #c81e1e;
+    --we: #148240;
+    --ink: #1a1a1a;
+    --pending: #d0d0d0;
+    --bg: #ffffff;
+    --panel: #f6f4f8;
+    --addr-soft: #efe2f5;
+    --dout-soft: #fbe3e3;
+    --we-soft: #e1f3e8;
+    --hl: #ffd84d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 15px; line-height: 1.45;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  .sub { color: #555; margin: 0 0 14px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tab { border: 1px solid #ccc; background: #fff; padding: 6px 16px; border-radius: 6px; font: inherit; cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-start;
+    background: var(--panel); border-radius: 8px; padding: 10px 14px; margin-bottom: 10px;
+  }
+  .field { display: flex; flex-direction: column; gap: 2px; }
+  .field label { font-weight: 600; font-size: .92em; }
+  .field input {
+    font: inherit; font-size: 1.15rem; font-weight: 700; letter-spacing: .25em;
+    width: 5.2em; padding: 4px 8px; border-radius: 6px; border: 2px solid; background: #fff;
+  }
+  .field input.addr { border-color: var(--addr); color: var(--addr); }
+  .field input.din  { border-color: var(--din);  color: var(--din); }
+  .field input.bad  { border-color: #e08a00; background: #fff6e5; }
+  .field .msg { font-size: .8em; color: #b06000; min-height: 1.1em; }
+  .bit {
+    min-width: 70px; padding: 6px 10px; border-radius: 6px; border: 2px solid var(--we);
+    font: inherit; font-weight: 700; cursor: pointer; background: #fff; color: var(--we); margin-top: 22px;
+  }
+  .bit.on { background: var(--we); color: #fff; }
+  .stepbox { display: flex; flex-direction: column; gap: 6px; }
+  .steprow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  label.chk { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+  .btn { border: 1px solid #999; background: #fff; border-radius: 6px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .bit:focus-visible, .tab:focus-visible, .btn:focus-visible, .field input:focus-visible { outline: 3px solid #f0a020; outline-offset: 2px; }
+  .tracker { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; font-size: .88em; }
+  .tracker li { padding: 3px 9px; border-radius: 12px; background: #eee; color: #777; }
+  .tracker li.done { background: #e6e6e6; color: #333; }
+  .tracker li.now { background: var(--ink); color: #fff; font-weight: 600; }
+  .explain {
+    min-height: 3.2em; background: #fff; border-left: 4px solid var(--dout);
+    padding: 8px 12px; margin-bottom: 6px; border-radius: 0 6px 6px 0; box-shadow: 0 0 0 1px #eee inset;
+  }
+  .legend { font-size: .86em; color: #444; margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+  .legend svg { min-width: 0; width: auto; display: inline; vertical-align: middle; }
+  .stage-wrap { overflow-x: auto; }
+  svg.diagram { width: 100%; height: auto; display: block; min-width: 640px; }
+  .hint { color: #666; font-size: .9em; margin-top: 6px; }
+
+  /* wires: colour = kind of signal; grey = signal hasn't got there yet; thick + glow = the selected row's path */
+  .w { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .w.addr { stroke: var(--addr); } .w.dout { stroke: var(--dout); } .w.we { stroke: var(--we); }
+  .w.din { stroke: var(--din); } .w.ink { stroke: var(--ink); }
+  .w.pending { stroke: var(--pending); }
+  .w.hl { stroke-width: 4.2; }
+  .glow { fill: none; stroke: var(--hl); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .3s; }
+  .glow.on { opacity: .55; }
+
+  .gate { fill: #fff; stroke: var(--ink); stroke-width: 2; transition: fill .25s; }
+  .gate.addr { stroke: var(--addr); } .gate.dout { stroke: var(--dout); } .gate.we { stroke: var(--we); }
+  .gate.pending { stroke: var(--pending); }
+  .gate.lit.addr { fill: var(--addr-soft); } .gate.lit.dout, .gate.lit.ink { fill: var(--dout-soft); } .gate.lit.we { fill: var(--we-soft); }
+  .bubble { fill: #fff; stroke-width: 1.8; }
+  .dot { stroke: none; }
+  .dot.addr { fill: var(--addr); } .dot.we { fill: var(--we); } .dot.din { fill: var(--din); }
+
+  .badge rect { fill: #fff; stroke-width: 1.6; }
+  .badge text { font-size: 12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .badge.one rect { stroke-width: 2.4; }
+  .badge.addr rect { stroke: var(--addr); } .badge.addr text { fill: var(--addr); }
+  .badge.dout rect { stroke: var(--dout); } .badge.dout text { fill: var(--dout); }
+  .badge.we rect { stroke: var(--we); }     .badge.we text { fill: var(--we); }
+  .badge.one.addr rect { fill: var(--addr-soft); } .badge.one.dout rect { fill: var(--dout-soft); } .badge.one.we rect { fill: var(--we-soft); }
+  .badge.off { display: none; }
+
+  .cell rect { fill: #fff; stroke: var(--ink); stroke-width: 1.8; transition: fill .25s, stroke .25s; }
+  .cell.sel rect { stroke: var(--addr); stroke-width: 3; fill: var(--addr-soft); }
+  .cell.written rect { fill: var(--we-soft); stroke: var(--we); stroke-width: 3; }
+  .cell.flash rect { animation: flash .8s ease-out; }
+  @keyframes flash { 0% { fill: #fff0a0; } 100% { fill: var(--we-soft); } }
+  .cell text.v { font-size: 22px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .cell text.pin { font-size: 10px; fill: #555; }
+  .cell.click { cursor: pointer; }
+  .cell.click:hover rect { stroke-dasharray: 4 3; }
+
+  text { font-family: inherit; }
+  .t-addr { fill: var(--addr); } .t-dout { fill: var(--dout); } .t-we { fill: var(--we); } .t-din { fill: var(--din); }
+  .t-small { font-size: 12px; }
+  .t-val { font-size: 13px; font-weight: 700; }
+  .t-q { font-size: 22px; font-weight: 700; text-anchor: middle; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Memory Array Explorer</h1>
+  <p class="sub">4 memory locations &times; 3 bits each. Enter an address and watch which row is selected and how the bits get to the outputs.</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-read" aria-selected="true">Reading</button>
+    <button class="tab" role="tab" id="tab-write" aria-selected="false">Writing</button>
+  </div>
+
+  <div class="controls">
+    <div class="field">
+      <label for="in-addr">Address A&#8321;A&#8320;</label>
+      <input id="in-addr" class="addr" value="10" maxlength="2" inputmode="numeric" autocomplete="off" spellcheck="false">
+      <span class="msg" id="msg-addr"></span>
+    </div>
+    <div class="field write-only hidden">
+      <label for="in-data">Data in D&#8322;D&#8321;D&#8320;</label>
+      <input id="in-data" class="din" value="111" maxlength="3" inputmode="numeric" autocomplete="off" spellcheck="false">
+      <span class="msg" id="msg-data"></span>
+    </div>
+    <div class="write-only hidden">
+      <button class="bit" id="b-we" aria-pressed="true">WE = 1</button>
+    </div>
+    <div class="stepbox">
+      <label class="chk"><input type="checkbox" id="stepmode"> Step through</label>
+      <div class="steprow">
+        <button class="btn" id="back">&#9664; Back</button>
+        <button class="btn" id="next">Next step &#9654;</button>
+        <button class="btn" id="replay">Replay</button>
+      </div>
+    </div>
+  </div>
+
+  <ol class="tracker" id="tracker"></ol>
+  <div class="explain" id="explain" aria-live="polite"></div>
+  <div class="legend" id="legend"></div>
+
+  <div class="stage-wrap">
+    <svg class="diagram" id="svg-read" viewBox="0 0 1010 700" aria-label="Memory array, reading"></svg>
+    <svg class="diagram hidden" id="svg-write" viewBox="0 0 960 625" aria-label="Memory array, writing"></svg>
+  </div>
+  <p class="hint" id="hint"></p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  // mem[address][k], k = 0,1,2 for bits 2,1,0 (contents from the "Using a Memory Block" activity)
+  var S = {
+    a1: 1, a0: 0,
+    mem: [[1,1,0],[0,1,1],[1,0,1],[0,0,0]],
+    memBefore: null,
+    d: [1,1,1], we: 1,
+    tab: "read", stage: 0, stepping: false, timer: null
+  };
+  var ADDR = ["00","01","10","11"];
+  var SUB = ["₂","₁","₀"];
+  var STEPS = {
+    read:  ["Address", "Decoder", "AND gates", "Into the ORs", "Output"],
+    write: ["Address", "Decoder", "AND with WE", "Store"]
+  };
+
+  function addrIdx() { return (S.a1 << 1) | S.a0; }
+  function sel(i) { return addrIdx() === i ? 1 : 0; }
+  function weRow(i) { return sel(i) & S.we; }
+
+  // ---------- SVG helpers ----------
+  function el(parent, name, attrs, text) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  }
+  function pts(p) { return "M" + p.map(function (q) { return q[0] + "," + q[1]; }).join(" L"); }
+
+  function Diagram(svg, steps) {
+    this.svg = svg; this.steps = steps;
+    this.glowLayer = el(svg, "g", {});      // highlight glow sits under everything
+    this.wires = []; this.gates = []; this.cells = []; this.texts = []; this.badges = [];
+  }
+  // stage: when the signal reaches this wire; val(): its value; hl(): is it on the selected row's path?
+  Diagram.prototype.wire = function (points, kind, stage, val, hl) {
+    var d = pts(points);
+    var glow = el(this.glowLayer, "path", { d: d, "class": "glow" });
+    var p = el(this.svg, "path", { d: d, "class": "w " + kind });
+    this.wires.push({ el: p, glow: glow, stage: stage, val: val, hl: hl || function () { return false; }, shown: false });
+    return p;
+  };
+  Diagram.prototype.dot = function (x, y, kind) { el(this.svg, "circle", { cx: x, cy: y, r: 3.6, "class": "dot " + kind }); };
+  Diagram.prototype.andGate = function (x, y, kind, stage, val) {
+    var g = el(this.svg, "path", { d: "M" + x + "," + (y-18) + " H" + (x+20) + " A18,18 0 0 1 " + (x+20) + "," + (y+18) + " H" + x + " Z", "class": "gate " + kind });
+    this.gates.push({ el: g, stage: stage, val: val });
+    return x + 38;
+  };
+  Diagram.prototype.bubble = function (x, y, kind) {
+    el(this.svg, "circle", { cx: x - 4, cy: y, r: 4, "class": "bubble", stroke: "var(--" + kind + ")" });
+  };
+  Diagram.prototype.text = function (x, y, s, cls, stage, fn) {
+    var t = el(this.svg, "text", { x: x, y: y, "class": cls || "" }, s);
+    if (fn) this.texts.push({ el: t, stage: stage, fn: fn });
+    return t;
+  };
+  // a small 0/1 value label on a wire
+  Diagram.prototype.badge = function (x, y, kind, stage, fn) {
+    var g = el(this.svg, "g", { "class": "badge off " + kind });
+    el(g, "rect", { x: x - 8, y: y - 8, width: 16, height: 16, rx: 8 });
+    var t = el(g, "text", { x: x, y: y + 0.5 }, "");
+    this.badges.push({ g: g, t: t, stage: stage, fn: fn });
+  };
+
+  // decoder drawn out: A1, A0 lines and four AND gates; gateY(i) = centre of decoder gate i
+  function buildDecoder(D, gateY, railBottom) {
+    var RA1 = 35, RA0 = 62, X = 98, top1 = null, top0 = null;
+    for (var i = 0; i < 4; i++) {
+      (function (i) {
+        var y = gateY(i), b1 = (i >> 1) & 1, b0 = i & 1, y1 = y - 9, y0 = y + 9;
+        D.wire([[RA1, y1], [b1 ? X : X - 8, y1]], "addr", 1, function () { return S.a1; }, function () { return sel(i); });
+        D.wire([[RA0, y0], [b0 ? X : X - 8, y0]], "addr", 1, function () { return S.a0; }, function () { return sel(i); });
+        if (!b1) D.bubble(X, y1, "addr");
+        if (!b0) D.bubble(X, y0, "addr");
+        D.dot(RA1, y1, "addr"); D.dot(RA0, y0, "addr");
+        if (top1 === null) { top1 = y1; top0 = y0; }
+        D.andGate(X, y, "addr", 2, function () { return sel(i); });
+      })(i);
+    }
+    D.wire([[RA1, top1], [RA1, railBottom]], "addr", 1, function () { return S.a1; });
+    D.wire([[RA0, top0], [RA0, railBottom]], "addr", 1, function () { return S.a0; });
+    D.text(RA1 - 6, railBottom + 20, "A₁", "t-addr");
+    D.text(RA0 - 6, railBottom + 20, "A₀", "t-addr");
+    D.text(RA1 - 4, railBottom + 40, "", "t-addr t-val", 1, function () { return String(S.a1); });
+    D.text(RA0 - 4, railBottom + 40, "", "t-addr t-val", 1, function () { return String(S.a0); });
+    return X + 38;
+  }
+
+  // ---------- READ diagram ----------
+  var R = new Diagram(document.getElementById("svg-read"), STEPS.read);
+  (function () {
+    var rowY = function (i) { return 70 + i * 120; };
+    var cellX = function (k) { return 230 + k * 240; };
+    var decOut = buildDecoder(R, rowY, 600);
+    var lastDot = cellX(2) + 100, orTop = 562;
+    for (var i = 0; i < 4; i++) {
+      (function (i) {
+        var y = rowY(i), gy = y + 48, isSel = function () { return sel(i); };
+        R.wire([[decOut, y], [lastDot, y]], "addr", 2, isSel, isSel);
+        R.badge(decOut + 14, y - 12, "addr", 2, isSel);
+        R.text(cellX(2) + 210, y + 4, "address " + ADDR[i], "t-addr t-small");
+        for (var k = 0; k < 3; k++) {
+          (function (k) {
+            var x0 = cellX(k), andOut = function () { return sel(i) & S.mem[i][k]; };
+            R.wire([[x0 + 100, y], [x0 + 100, gy - 9], [x0 + 112, gy - 9]], "addr", 2, isSel, isSel);
+            R.dot(x0 + 100, y, "addr");
+            var g = el(R.svg, "g", { "class": "cell click", tabindex: 0, role: "button",
+              "aria-label": "bit " + (2 - k) + " at address " + ADDR[i] + ", click to change" });
+            el(g, "rect", { x: x0, y: gy - 9, width: 80, height: 36, rx: 3 });
+            var tv = el(g, "text", { x: x0 + 40, y: gy + 9, "class": "v" }, "");
+            R.cells.push({ g: g, tv: tv, i: i, k: k });
+            var flip = function () { S.mem[i][k] ^= 1; restart(S.stepping ? Math.min(S.stage, 3) : 3); };
+            g.addEventListener("click", flip);
+            g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+            R.wire([[x0 + 80, gy + 9], [x0 + 112, gy + 9]], "ink", 0, function () { return S.mem[i][k]; }, isSel);
+            var out = R.andGate(x0 + 112, gy, "ink", 3, andOut);
+            var cx = x0 + 168 + 9 * (3 - i), orCx = x0 + 181.5;
+            var dx = (cx - orCx) / 22, inY = orTop + 5 * (1 - dx * dx);
+            R.wire([[out, gy], [cx, gy]], "dout", 3, andOut, isSel);
+            R.badge(out + 6, gy - 13, "dout", 3, andOut);
+            R.wire([[cx, gy], [cx, inY]], "dout", 4, andOut, isSel);
+          })(k);
+        }
+      })(i);
+    }
+    for (var k = 0; k < 3; k++) {
+      (function (k) {
+        var cx = cellX(k) + 181.5, t = orTop, qv = function () { return S.mem[addrIdx()][k]; };
+        var g = el(R.svg, "path", { d: "M" + (cx-22) + "," + t + " Q" + cx + "," + (t+10) + " " + (cx+22) + "," + t +
+          " Q" + (cx+22) + "," + (t+26) + " " + cx + "," + (t+44) + " Q" + (cx-22) + "," + (t+26) + " " + (cx-22) + "," + t + " Z", "class": "gate dout" });
+        R.gates.push({ el: g, stage: 5, val: qv });
+        R.wire([[cx, t + 44], [cx, t + 64]], "dout", 5, qv, function () { return true; });
+        var lab = R.text(cx, t + 86, "Q" + SUB[k], "t-dout t-small"); lab.setAttribute("text-anchor", "middle");
+        R.text(cx, t + 114, "", "t-dout t-q", 5, function () { return String(qv()); });
+      })(k);
+    }
+  })();
+
+  // ---------- WRITE diagram ----------
+  var W = new Diagram(document.getElementById("svg-write"), STEPS.write);
+  (function () {
+    var Wy = function (i) { return 160 + i * 120; };
+    var cellX = function (k) { return 330 + k * 220; };
+    var BUS = 175, WEX = 215;
+    var decOut = buildDecoder(W, function (i) { return Wy(i) - 9; }, 558);
+    W.wire([[BUS, 58], [BUS, Wy(3) + 9]], "we", 0, function () { return S.we; });
+    W.text(BUS - 26, 40, "", "t-we t-val", 0, function () { return "WE = " + S.we; });
+    for (var k = 0; k < 3; k++) {
+      (function (k) {
+        var x = cellX(k) - 32;
+        W.wire([[x, 58], [x, Wy(3) - 44]], "din", 0, function () { return S.d[k]; });
+        W.text(x - 22, 40, "", "t-din t-val", 0, function () { return "D" + SUB[k] + " = " + S.d[k]; });
+      })(k);
+    }
+    for (var i = 0; i < 4; i++) {
+      (function (i) {
+        var y = Wy(i), isSel = function () { return sel(i); }, rowWE = function () { return weRow(i); };
+        W.wire([[decOut, y - 9], [WEX, y - 9]], "addr", 2, isSel, isSel);
+        W.badge(decOut + 14, y - 21, "addr", 2, isSel);
+        W.wire([[BUS, y + 9], [WEX, y + 9]], "we", 0, function () { return S.we; });
+        if (i < 3) W.dot(BUS, y + 9, "we");
+        var out = W.andGate(WEX, y, "we", 3, rowWE);
+        var lastJ = cellX(2) - 14;
+        W.wire([[out, y], [lastJ, y]], "we", 3, rowWE, isSel);
+        W.badge(out + 14, y - 12, "we", 3, rowWE);
+        W.text(cellX(2) + 110, y - 30, "address " + ADDR[i], "t-addr t-small");
+        for (var k = 0; k < 3; k++) {
+          (function (k) {
+            var x0 = cellX(k);
+            W.wire([[x0 - 14, y], [x0 - 14, y - 24], [x0, y - 24]], "we", 3, rowWE, isSel);
+            if (k < 2) W.dot(x0 - 14, y, "we");
+            W.wire([[x0 - 32, y - 44], [x0, y - 44]], "din", 0, function () { return S.d[k]; });
+            if (i < 3) W.dot(x0 - 32, y - 44, "din");
+            var g = el(W.svg, "g", { "class": "cell" });
+            el(g, "rect", { x: x0, y: y - 56, width: 90, height: 44, rx: 3 });
+            el(g, "text", { x: x0 + 4, y: y - 40, "class": "pin" }, "D");
+            el(g, "text", { x: x0 + 4, y: y - 20, "class": "pin" }, "WE");
+            var tv = el(g, "text", { x: x0 + 54, y: y - 34, "class": "v" }, "");
+            W.cells.push({ g: g, tv: tv, i: i, k: k });
+          })(k);
+        }
+      })(i);
+    }
+  })();
+
+  // ---------- explanations ----------
+  function readText(st) {
+    var a = ADDR[addrIdx()], row = S.mem[addrIdx()].join("");
+    return [
+      "Enter an address. Then watch the signals move through the circuit.",
+      "The address bits A₁A₀ = " + a + " go into the decoder (the four purple AND gates).",
+      "Every decoder AND gate produces an output, but only the one for address " + a + " outputs 1. So row " + a + "'s select line is 1 and the other three are 0.",
+      "Every AND gate next to a cell produces an output too. In row " + a + " (select = 1), each AND gate outputs the bit stored in its cell. In the other rows (select = 0), the AND gates output 0, no matter what is stored.",
+      "All of these outputs go down into the OR gate at the bottom of each column. Each OR gets four inputs: three of them are 0 for sure (from unselected rows), and one is the stored bit from row " + a + ".",
+      "Each OR gate outputs 1 if any input is 1, so it just passes along row " + a + "'s bit: Q₂Q₁Q₀ = " + row + ", the contents of address " + a + "."
+    ][st];
+  }
+  function writeText(st) {
+    var a = ADDR[addrIdx()], d = S.d.join("");
+    return [
+      "Enter an address and data, and set WE. Then watch the signals move through the circuit.",
+      "The address bits A₁A₀ = " + a + " go into the decoder.",
+      "Only the decoder output for address " + a + " is 1; the other three are 0.",
+      S.we ? "Each decoder output is ANDed with the global WE. WE = 1, so row " + a + "'s write-enable is 1 and every other row's is 0."
+           : "Each decoder output is ANDed with the global WE. WE = 0, so every row's write-enable is 0, including row " + a + ".",
+      S.we ? "The data lines D₂D₁D₀ = " + d + " reach every row, but only row " + a + " has write-enable = 1, so only it stores " + d + ". (While WE = 1, that row keeps following the data lines.)"
+           : "The data lines reach every row, but no row has write-enable = 1, so nothing is stored. Set WE = 1 to write."
+    ][st];
+  }
+
+  // ---------- drawing a wire in (works the same in every browser, and always ends as a solid line) ----------
+  function drawIn(p) {
+    var L;
+    try { L = p.getTotalLength(); } catch (e) { return; }
+    if (!L) return;
+    clearTimeout(p._t);
+    p.style.transition = "none";
+    p.style.strokeDasharray = L + " " + L;
+    p.style.strokeDashoffset = L;
+    p.getBoundingClientRect();
+    p.style.transition = "stroke-dashoffset .5s ease-out";
+    p.style.strokeDashoffset = "0";
+    p._t = setTimeout(function () { p.style.transition = ""; p.style.strokeDasharray = ""; p.style.strokeDashoffset = ""; }, 650);
+  }
+  function settle(p) {
+    clearTimeout(p._t); p.style.transition = ""; p.style.strokeDasharray = ""; p.style.strokeDashoffset = "";
+  }
+
+  // ---------- rendering ----------
+  var explainEl = document.getElementById("explain");
+  function current() { return S.tab === "read" ? R : W; }
+  function maxStage() { return current().steps.length; }
+
+  function render(animate) {
+    var D = current(), st = S.stage;
+    D.wires.forEach(function (w) {
+      var visible = st >= w.stage, onPath = visible && !!w.hl();
+      w.el.classList.toggle("pending", !visible);
+      w.el.classList.toggle("hl", onPath);
+      w.glow.classList.toggle("on", onPath);
+      if (visible && !w.shown && w.stage > 0 && animate) drawIn(w.el); else if (!visible || !animate) settle(w.el);
+      w.shown = visible;
+    });
+    D.gates.forEach(function (g) {
+      g.el.classList.toggle("pending", st < g.stage - 1);
+      g.el.classList.toggle("lit", st >= g.stage && g.val() === 1);
+    });
+    D.badges.forEach(function (b) {
+      var on = st >= b.stage, v = on ? b.fn() : 0;
+      b.g.classList.toggle("off", !on);
+      b.g.classList.toggle("one", on && v === 1);
+      b.t.textContent = v;
+    });
+    D.texts.forEach(function (t) { t.el.textContent = st >= t.stage ? t.fn() : ""; });
+    D.cells.forEach(function (c) {
+      c.tv.textContent = S.mem[c.i][c.k];
+      c.g.classList.toggle("sel", S.tab === "read" && st >= 2 && sel(c.i) === 1);
+      c.g.classList.toggle("written", S.tab === "write" && st >= 4 && weRow(c.i) === 1);
+    });
+    // step tracker
+    var tr = document.getElementById("tracker"); tr.innerHTML = "";
+    D.steps.forEach(function (name, j) {
+      var li = document.createElement("li");
+      li.textContent = (j + 1) + ". " + name;
+      if (j + 1 < st) li.className = "done"; else if (j + 1 === st) li.className = "now";
+      tr.appendChild(li);
+    });
+    explainEl.textContent = S.tab === "read" ? readText(st) : writeText(st);
+    explainEl.style.borderLeftColor = S.tab === "read" ? "var(--dout)" : "var(--we)";
+    document.getElementById("next").disabled = !S.stepping || st >= maxStage();
+    document.getElementById("back").disabled = !S.stepping || st <= 1;
+    document.getElementById("hint").textContent = S.tab === "read"
+      ? "Tip: click a memory cell to change the bit stored there."
+      : "A D latch stores D while its WE is 1. Only the addressed row can have WE = 1, and only when the global WE is 1.";
+  }
+
+  function legend() {
+    var c = S.tab === "read" ? "dout" : "we";
+    document.getElementById("legend").innerHTML =
+      '<span><svg width="34" height="12"><line x1="2" y1="6" x2="32" y2="6" stroke="var(--pending)" stroke-width="2"/></svg> signal hasn\'t reached this wire yet</span>' +
+      '<span><svg width="34" height="12"><line x1="2" y1="6" x2="32" y2="6" stroke="var(--' + c + ')" stroke-width="2"/></svg> carries a value (the circled 0 or 1 shows which)</span>' +
+      '<span><svg width="34" height="14"><line x1="2" y1="7" x2="32" y2="7" stroke="var(--hl)" stroke-width="11" opacity=".55"/><line x1="2" y1="7" x2="32" y2="7" stroke="var(--' + c + ')" stroke-width="4.2"/></svg> path of the selected row</span>';
+  }
+
+  // write mode: the selected row stores the data once the "Store" step is reached (and un-stores if you step back)
+  function applyWrite(st) {
+    if (S.tab !== "write" || !S.memBefore) return;
+    S.mem = S.memBefore.map(function (r) { return r.slice(); });
+    if (st >= 4 && S.we) {
+      S.mem[addrIdx()] = S.d.slice();
+      W.cells.forEach(function (c) {
+        if (c.i === addrIdx()) { c.g.classList.remove("flash"); c.g.getBoundingClientRect(); c.g.classList.add("flash"); }
+      });
+    }
+  }
+
+  function advanceTo(st, animate) {
+    S.stage = Math.max(0, Math.min(st, maxStage()));
+    applyWrite(S.stage);
+    render(animate);
+  }
+
+  function restart(from) {
+    clearTimeout(S.timer);
+    from = from == null ? 1 : from;
+    current().wires.forEach(function (w) { if (w.stage >= from) w.shown = false; });
+    if (S.tab === "write") S.memBefore = S.mem.map(function (r) { return r.slice(); });
+    if (S.stepping) { advanceTo(from, true); return; }
+    var st = from;
+    (function tick() {
+      advanceTo(st, true);
+      if (st < maxStage()) { st++; S.timer = setTimeout(tick, 700); }
+    })();
+  }
+
+  // ---------- controls ----------
+  function bitField(inputId, msgId, len, apply) {
+    var inp = document.getElementById(inputId), msg = document.getElementById(msgId);
+    function check(commit) {
+      var v = inp.value.trim();
+      if (/[^01]/.test(v)) { inp.classList.add("bad"); msg.textContent = "Use only 0s and 1s"; return; }
+      if (v.length !== len) { inp.classList.toggle("bad", commit); msg.textContent = commit ? "Enter " + len + " bits" : ""; return; }
+      inp.classList.remove("bad"); msg.textContent = "";
+      var bits = v.split("").map(Number);
+      if (apply(bits)) restart(1);
+    }
+    inp.addEventListener("input", function () { check(false); });
+    inp.addEventListener("change", function () { check(true); });
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { check(true); if (!inp.classList.contains("bad")) restart(1); } });
+  }
+  function same(a, b) { return a.join("") === b.join(""); }
+  bitField("in-addr", "msg-addr", 2, function (b) {
+    if (same(b, [S.a1, S.a0])) return false; S.a1 = b[0]; S.a0 = b[1]; return true;
+  });
+  bitField("in-data", "msg-data", 3, function (b) {
+    if (same(b, S.d)) return false; S.d = b; return true;
+  });
+  var weBtn = document.getElementById("b-we");
+  function syncWE() { weBtn.textContent = "WE = " + S.we; weBtn.classList.toggle("on", S.we === 1); weBtn.setAttribute("aria-pressed", S.we ? "true" : "false"); }
+  weBtn.addEventListener("click", function () { S.we ^= 1; syncWE(); restart(1); });
+
+  document.getElementById("stepmode").addEventListener("change", function (e) { S.stepping = e.target.checked; restart(1); });
+  document.getElementById("next").addEventListener("click", function () { advanceTo(S.stage + 1, true); });
+  document.getElementById("back").addEventListener("click", function () {
+    var D = current(), st = S.stage - 1;
+    D.wires.forEach(function (w) { if (w.stage > st) w.shown = false; });
+    advanceTo(st, false);
+  });
+  document.getElementById("replay").addEventListener("click", function () { restart(1); });
+
+  function setTab(tab) {
+    clearTimeout(S.timer);
+    S.tab = tab;
+    document.getElementById("tab-read").setAttribute("aria-selected", tab === "read");
+    document.getElementById("tab-write").setAttribute("aria-selected", tab === "write");
+    document.getElementById("svg-read").classList.toggle("hidden", tab !== "read");
+    document.getElementById("svg-write").classList.toggle("hidden", tab !== "write");
+    document.querySelectorAll(".write-only").forEach(function (n) { n.classList.toggle("hidden", tab !== "write"); });
+    legend();
+    restart(1);
+  }
+  document.getElementById("tab-read").addEventListener("click", function () { setTab("read"); });
+  document.getElementById("tab-write").addEventListener("click", function () { setTab("write"); });
+
+  syncWE();
+  setTab(location.hash === "#write" ? "write" : "read");
+})();
+</script>
+</body>
+</html>
