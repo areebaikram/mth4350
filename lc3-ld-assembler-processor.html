@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LD: Assembler, Processor</title>
+<style>
+  :root { --acc:#1c64c8; --accL:#dfeafc; --gray:#adb5bd; --grayL:#f1f3f5; --ink:#1a1a1a; --mute:#868e96; --or:#e8590c; --lc:#6741d9; --lcL:#efeafd; --pc:#2b8a3e; --pcL:#ebfbee; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:#fff; color:var(--ink); font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+         display:flex; flex-direction:column; overflow:hidden; }
+  header { padding:8px 20px 6px; border-bottom:2px solid var(--grayL); }
+  .top { display:flex; align-items:baseline; gap:24px; }
+  h1 { font-size:24px; margin:0; }
+  .formula { font-size:22px; font-weight:600; color:var(--acc); flex:1; }
+  .formula small { font-weight:400; color:var(--mute); font-size:17px; }
+  label.tog { font-size:17px; color:var(--mute); cursor:pointer; user-select:none; }
+  .stepRow { display:flex; align-items:center; gap:14px; margin-top:6px; }
+  .caption { flex:1; font-size:22px; line-height:1.3; min-height:58px; }
+  .caption b { color:var(--acc); }
+  .caption .ph { color:var(--mute); }
+  button { font-size:19px; padding:7px 16px; border:2px solid var(--acc); background:#fff; color:var(--acc);
+           border-radius:8px; cursor:pointer; font-weight:600; }
+  button:disabled { border-color:var(--gray); color:var(--gray); cursor:default; }
+  button.primary { background:var(--acc); color:#fff; }
+  button.primary:disabled { background:var(--gray); color:#fff; }
+  svg { flex:1; min-height:0; width:100%; display:block; }
+
+  text { font-size:19px; fill:var(--ink); }
+  .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .lbl { font-size:21px; font-weight:700; }
+  .mute { fill:var(--mute); }
+  .small { font-size:16px; }
+  .acc { fill:var(--acc); }
+  .orange { fill:var(--or); }
+  .panel { fill:#fbfcfd; stroke:#e3e7eb; stroke-width:2; }
+  .ptitle { font-size:22px; font-weight:700; fill:var(--mute); }
+  .ptitle.on { fill:var(--acc); }
+  .box { fill:#fff; stroke:var(--gray); stroke-width:2; }
+  .on > .box, .box.on { fill:var(--accL); stroke:var(--acc); stroke-width:4; }
+  .wire { fill:none; stroke:#ced4da; stroke-width:3; marker-end:url(#ahGray); }
+  .wire.on { stroke:var(--acc); stroke-width:5; marker-end:url(#ahAcc); }
+  .hidden { visibility:hidden; }
+  .dim { opacity:.4; }
+  .band { fill:var(--lcL); }
+  .lc { fill:var(--lc); font-weight:700; }
+  .pcC { fill:var(--pc); font-weight:700; }
+  .caption .lcT { color:var(--lc); font-weight:700; }
+  .caption .pcT { color:var(--pc); font-weight:700; }
+  #lcBadge rect { fill:var(--lcL); stroke:var(--lc); stroke-width:3; }
+  #pc .box { stroke:var(--pc); stroke-width:3; }
+  #pc.on .box { fill:var(--pcL); stroke:var(--pc); stroke-width:4; }
+  .bit { fill:#fff; stroke:var(--gray); stroke-width:1.5; }
+  .bit.op, .bit.dr { fill:var(--grayL); }
+  .bit.off { fill:var(--accL); stroke:var(--acc); }
+  .bit.sign { fill:#ffd8a8; stroke:var(--or); stroke-width:3; }
+  .bit.copy { fill:#fff4e6; stroke:var(--or); stroke-width:2; }
+  .fieldSep { stroke:var(--ink); stroke-width:4; }
+  #token rect { fill:var(--acc); }
+  #token text { fill:#fff; font-weight:700; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>LD R1, ADDR: the assembler's job, then the processor's job</h1>
+    <div class="formula">address = PC + SEXT(PCoffset9) <small>(PC is already incremented)</small></div>
+    <label class="tog"><input type="checkbox" id="marTog"> Show MAR</label>
+  </div>
+  <div class="stepRow">
+    <div class="caption" id="caption"></div>
+    <button id="back">&#9664; Back</button>
+    <button id="next" class="primary">Next &#9654;</button>
+  </div>
+</header>
+
+<svg id="svg" viewBox="0 0 1280 590" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <marker id="ahGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ced4da"/></marker>
+    <marker id="ahAcc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1c64c8"/></marker>
+    <marker id="ahOr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
+  </defs>
+
+  <rect class="panel" x="2" y="2" width="356" height="586" rx="10"/>
+  <rect class="panel" x="364" y="2" width="276" height="586" rx="10"/>
+  <rect class="panel" x="646" y="2" width="632" height="586" rx="10"/>
+
+  <!-- ===== ASSEMBLER PANEL ===== -->
+  <g id="asmPanel">
+    <text x="16" y="28" class="ptitle" id="tA">The assembler's job</text>
+    <text x="16" y="50" class="small mute">(before the program runs)</text>
+    <text x="96" y="70" text-anchor="end" class="small lc">LC</text>
+    <text x="112" y="70" class="small mute">source (.asm)</text>
+    <rect class="band" id="band" x="10" width="340" height="40" rx="5"/>
+    <g id="src"></g>
+
+    <g id="lcBadge">
+      <rect x="10" y="346" width="340" height="66" rx="8"/>
+      <text x="22" y="372" class="lc" style="font-size:20px">LC (location counter)</text>
+      <text x="338" y="374" text-anchor="end" class="mono lc" style="font-size:24px" id="lcVal"></text>
+      <text x="22" y="398" class="small" style="fill:var(--lc)">counts through the .asm file</text>
+    </g>
+
+    <g id="symtab">
+      <rect class="box" x="10" y="420" width="340" height="38" rx="6"/>
+      <text x="22" y="445" class="small mute">Symbol table</text>
+      <text x="150" y="446" class="mono lbl" id="symRow"></text>
+    </g>
+
+    <g id="calc">
+      <rect class="box" x="10" y="466" width="340" height="118" rx="6"/>
+      <text x="22" y="490" class="mono small">ADDR = x3003 (symbol table)</text>
+      <text x="22" y="517" class="mono small" xml:space="preserve">offset = ADDR &#8722; (<tspan class="lc">LC</tspan> + 1)</text>
+      <text x="22" y="544" class="mono small" xml:space="preserve">       = x3003 &#8722; (<tspan class="lc">x3000</tspan> + 1) = 2</text>
+      <text x="22" y="571" class="mono small" id="c3">0010 001 000000010 = x2202</text>
+    </g>
+  </g>
+
+  <!-- ===== RAM ===== -->
+  <text x="502" y="28" text-anchor="middle" class="ptitle" style="fill:var(--ink)">RAM</text>
+  <text x="502" y="50" text-anchor="middle" class="small mute">(memory)</text>
+  <text x="502" y="74" text-anchor="middle" class="small mute">Only numbers here.</text>
+  <text x="502" y="92" text-anchor="middle" class="small mute">ADDR is not stored in RAM.</text>
+  <text x="440" y="114" text-anchor="end" class="small mute">address</text>
+  <text x="510" y="114" text-anchor="middle" class="small mute">contents</text>
+  <g id="ram"></g>
+  <g id="pcMark"><text x="578" y="0" class="lbl pcC">&#9664; PC</text></g>
+
+  <!-- ===== PROCESSOR PANEL ===== -->
+  <g id="cpuPanel">
+    <text x="660" y="28" class="ptitle" id="tP">The processor's job</text>
+    <text x="660" y="50" class="small mute">(while the program runs)</text>
+
+    <text x="750" y="112" text-anchor="end" class="lbl">IR</text>
+    <text x="750" y="136" text-anchor="end" class="mono small mute" id="irHex"></text>
+    <g id="irBits"></g>
+    <g id="fields">
+      <line class="fieldSep" x1="880" y1="80" x2="880" y2="132"/>
+      <line class="fieldSep" x1="970" y1="80" x2="970" y2="132"/>
+      <text x="820" y="76" text-anchor="middle" class="small mute">opcode</text>
+      <text x="925" y="76" text-anchor="middle" class="small mute">DR</text>
+      <text x="1105" y="76" text-anchor="middle" class="small acc" font-weight="700">PCoffset9</text>
+      <text x="820" y="152" text-anchor="middle">= LD</text>
+      <text x="925" y="152" text-anchor="middle">= R1</text>
+      <text x="1105" y="152" text-anchor="middle" class="acc" font-weight="700">= 2</text>
+    </g>
+
+    <g id="sext">
+      <rect class="box" x="754" y="170" width="492" height="120" rx="8"/>
+      <text x="766" y="194" class="lbl">SEXT</text>
+      <text x="836" y="194" class="small mute">9 &#8594; 16 bits</text>
+    </g>
+    <g id="sextDetail">
+      <g id="dropLines"></g>
+      <g id="sextBits"></g>
+      <line x1="985" y1="258" x2="779" y2="258" stroke="#e8590c" stroke-width="3" marker-end="url(#ahOr)"/>
+      <text x="880" y="282" text-anchor="middle" class="small orange" font-weight="700">copy the sign bit (0)</text>
+      <text x="1236" y="282" text-anchor="end" class="mono acc" font-weight="700">= x0002</text>
+    </g>
+
+    <g id="pc">
+      <rect class="box" x="790" y="310" width="140" height="44" rx="6"/>
+      <text x="860" y="340" text-anchor="middle" class="mono lbl pcC" id="pcVal"></text>
+    </g>
+    <text x="780" y="340" text-anchor="end" class="lbl pcC">PC</text>
+    <text x="662" y="374" class="small pcC">(program counter)</text>
+    <text x="662" y="394" class="small" style="fill:var(--pc)">a register in</text>
+    <text x="662" y="412" class="small" style="fill:var(--pc)">the processor:</text>
+    <text x="662" y="430" class="small" style="fill:var(--pc)">steps through</text>
+    <text x="662" y="448" class="small" style="fill:var(--pc)">RAM while the</text>
+    <text x="662" y="466" class="small" style="fill:var(--pc)">program runs</text>
+
+    <path id="wPC" class="wire" d="M860,354 V393"/>
+    <path id="wSX" class="wire" d="M1020,290 V393"/>
+    <text x="880" y="382" class="mono pcC" id="pcIn">x3001</text>
+    <text x="1030" y="350" class="mono acc" id="sxVal">x0002</text>
+
+    <g id="adder">
+      <polygon class="box" points="800,400 928,400 940,414 952,400 1080,400 1020,450 860,450"/>
+      <text x="940" y="438" text-anchor="middle" class="lbl">ADD</text>
+    </g>
+
+    <!-- simple mode: adder output straight to memory -->
+    <path id="wAddr" class="wire" d="M940,450 V510 H500 V303"/>
+    <!-- MAR mode -->
+    <g id="marParts">
+      <path id="wOut" class="wire" d="M940,450 V483"/>
+      <g id="mar">
+        <rect class="box" x="880" y="490" width="120" height="40" rx="6"/>
+        <text x="940" y="518" text-anchor="middle" class="mono lbl" id="marVal"></text>
+      </g>
+      <text x="1008" y="518" class="lbl">MAR</text>
+      <path id="wMar" class="wire" d="M880,510 H500 V303"/>
+    </g>
+    <text x="660" y="500" class="mono acc" id="addrLbl">address = x3003</text>
+
+    <path id="wData" class="wire" d="M575,274 H620 V562 H1095 V367 H1103"/>
+
+    <text x="1190" y="318" text-anchor="middle" class="lbl">Registers</text>
+    <g id="regs"></g>
+  </g>
+
+  <g id="token" class="hidden">
+    <rect x="-46" y="-19" width="92" height="38" rx="7"/>
+    <text x="0" y="7" text-anchor="middle" class="mono" id="tokenText"></text>
+  </g>
+</svg>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+function el(tag, attrs, parent, txt) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (txt !== undefined) e.textContent = txt;
+  parent.appendChild(e);
+  return e;
+}
+
+// ----- source lines (assembler panel) and RAM rows, on the same rows -----
+const LINE_Y = k => 76 + 44 * k;          // top of row k
+const SRC = [
+  [".ORIG x3000", ""],
+  ["LD   R1, ADDR", "x3000"],
+  ["LDR  R2, R1, #0", "x3001"],
+  ["HALT", "x3002"],
+  ["ADDR .FILL x4000", "x3003"],
+  [".END", ""],
+];
+const lcText = [];
+SRC.forEach(([code, lc], k) => {
+  const y = LINE_Y(k) + 28;
+  lcText.push(el("text", { x: 96, y, "text-anchor": "end", class: "mono small mute" }, $("src"), lc || "—"));
+  el("text", { x: 112, y, class: "mono", "xml:space": "preserve" }, $("src"), code);
+});
+const RAMV = ["x2202", "x6440", "xF025", "x4000"];
+const ramText = [];
+RAMV.forEach((v, i) => {
+  const y = LINE_Y(i + 1);
+  const g = el("g", { id: "ram" + i }, $("ram"));
+  el("rect", { x: 450, y, width: 120, height: 44, class: "box" }, g);
+  el("text", { x: 440, y: y + 29, "text-anchor": "end", class: "mono" }, g, "x300" + i);
+  ramText.push(el("text", { x: 510, y: y + 30, "text-anchor": "middle", class: "mono lbl" }, g));
+});
+
+// ----- IR bits and SEXT bits -----
+const IR = "0010001000000010";      // x2202
+const SX = "0000000000000010";      // x0002
+const BX = i => 760 + i * 30;       // x of bit at position i (i = 0 is bit 15)
+const irCells = [], sxCells = [];
+for (let i = 0; i < 16; i++) {
+  irCells.push([el("rect", { x: BX(i), y: 86, width: 30, height: 42, class: "bit" }, $("irBits")),
+                el("text", { x: BX(i) + 15, y: 114, "text-anchor": "middle", class: "mono lbl" }, $("irBits"))]);
+  sxCells.push(el("rect", { x: BX(i), y: 204, width: 30, height: 42, class: "bit" }, $("sextBits")));
+  el("text", { x: BX(i) + 15, y: 232, "text-anchor": "middle", class: "mono lbl" }, $("sextBits"), SX[i]);
+  if (i >= 7) el("line", { x1: BX(i) + 15, y1: 160, x2: BX(i) + 15, y2: 202, stroke: "#1c64c8",
+                           "stroke-width": 2, "stroke-dasharray": "4 4" }, $("dropLines"));
+}
+
+// ----- registers -----
+const regVal = [];
+for (let r = 0; r < 8; r++) {
+  const y = 328 + r * 26;
+  const g = el("g", { id: "reg" + r }, $("regs"));
+  el("rect", { x: 1105, y, width: 166, height: 26, class: "box" }, g);
+  el("text", { x: 1113, y: y + 19, class: "mono", "font-weight": 700, style: "font-size:17px" }, g, "R" + r);
+  regVal.push(el("text", { x: 1146, y: y + 19, class: "mono mute", style: "font-size:16px" }, g, "?"));
+}
+
+// ----- steps -----
+// line: highlighted source row; on: highlighted parts. cap may depend on MAR mode.
+const A = "Assembler", P = "Processor";
+const STEPS = [
+  { ph: A, pass: "Pass 1", lc: "x3000", line: 0, on: [],
+    cap: ".ORIG x3000 sets the location counter: <span class=\"lcT\">LC</span> = x3000. .ORIG itself takes no address." },
+  { ph: A, pass: "Pass 1", lc: "x3000", line: 1, on: [],
+    cap: "LD R1, ADDR is at x3000. It takes one word, so <span class=\"lcT\">LC</span> goes up to x3001." },
+  { ph: A, pass: "Pass 1", lc: "x3001", line: 2, on: [],
+    cap: "LDR R2, R1, #0 is at x3001. <span class=\"lcT\">LC</span> goes up to x3002." },
+  { ph: A, pass: "Pass 1", lc: "x3002", line: 3, on: [],
+    cap: "HALT is at x3002. <span class=\"lcT\">LC</span> goes up to x3003." },
+  { ph: A, pass: "Pass 1", lc: "x3003", line: 4, on: ["symtab"],
+    cap: "This line has a label. Record <b>ADDR = x3003</b> in the symbol table. (.END takes no address.)" },
+  { ph: A, pass: "Pass 2", lc: "x3000", line: 1, on: ["symtab", "calc"],
+    cap: "Start again at the top. Look up ADDR = x3003. offset = ADDR &#8722; (<span class=\"lcT\">LC</span> + 1) = x3003 &#8722; x3001 = <b>2</b>. Why +1? When the LD runs, <span class=\"pcT\">PC</span> will already be x3001." },
+  { ph: A, pass: "Pass 2", lc: "x3000", line: 1, on: ["calc", "ram0"],
+    cap: "Build the bits: 0010 (LD) | 001 (R1) | 000000010 (offset 2) = <b>x2202</b>. Write it into RAM at x3000." },
+  { ph: A, pass: "Pass 2", lc: "\u2014", line: -1, on: ["ram1", "ram2", "ram3"],
+    cap: "The other lines: LDR &#8594; x6440, HALT &#8594; xF025, .FILL x4000 &#8594; x4000. RAM holds only numbers. The name ADDR is gone." },
+  { ph: P, on: ["pc", "ram0"],
+    cap: "<b>Start.</b> The program runs now. <span class=\"pcT\">PC</span> = x3000. The processor sees only RAM, not the .asm file." },
+  { ph: P, on: ["pc", "ram0"],
+    cap: "<b>Fetch.</b> IR &#8592; RAM[x3000] = x2202. Also <span class=\"pcT\">PC</span> &#8592; x3001: the PC goes up by 1 during fetch." },
+  { ph: P, on: [],
+    cap: "<b>Decode.</b> Opcode 0010 means LD. DR 001 means R1. The last 9 bits are PCoffset9 = 2. The processor uses this 2. It never sees the name ADDR." },
+  { ph: P, on: ["sext"],
+    cap: "<b>Sign-extend.</b> Make the 9-bit offset 16 bits long. Copy the sign bit (here 0) to the left. Result: x0002." },
+  { ph: P, on: ["pc", "wPC", "wSX", "adder", "wAddr", "wOut", "mar"],
+    cap: m => "<b>Add.</b> address = <span class=\"pcT\">PC</span> + offset = x3001 + x0002 = <b>x3003</b>." +
+              (m ? " The address goes to MAR." : "") +
+              " Before, the assembler used <span class=\"lcT\">LC</span> + 1 = x3001. Now the processor uses <span class=\"pcT\">PC</span> = x3001." },
+  { ph: P, on: ["wAddr", "mar", "wMar", "ram3", "wData", "reg1"],
+    cap: "<b>Read memory.</b> RAM[x3003] = x4000. This value goes into R1. Now R1 = x4000: an <b>address</b>! Next, LDR R2, R1, #0 uses it to read x4000." },
+];
+const FIRST_P = STEPS.findIndex(s => s.ph === P);       // first processor step
+const PARTS = ["symtab", "calc", "ram0", "ram1", "ram2", "ram3", "pc", "sext", "wPC", "wSX", "adder",
+               "wAddr", "wOut", "mar", "wMar", "wData", "reg1"];
+const show = (id, yes) => $(id).classList.toggle("hidden", !yes);
+
+let step = 0, animId = 0;
+
+function render(s, animate) {
+  animId++;                                    // cancel any running animation
+  $("token").classList.add("hidden");
+  const st = STEPS[s], mar = $("marTog").checked, cpu = s - FIRST_P;   // cpu < 0: assembler phase
+  const cap = typeof st.cap === "function" ? st.cap(mar) : st.cap;
+  $("caption").innerHTML = `<span class="ph">${st.ph}${st.pass ? " &middot; " + st.pass : ""}:</span> ` + cap;
+  PARTS.forEach(id => $(id).classList.toggle("on", st.on.includes(id)));
+
+  // panels: highlight the active phase, dim the other
+  $("tA").classList.toggle("on", cpu < 0);
+  $("tP").classList.toggle("on", cpu >= 0);
+  $("asmPanel").classList.toggle("dim", cpu >= 0);
+  $("cpuPanel").classList.toggle("dim", cpu < 0);
+
+  // assembler
+  $("lcVal").textContent = cpu < 0 ? st.lc : "";
+  show("band", cpu < 0 && st.line >= 0);
+  if (st.line >= 0) $("band").setAttribute("y", LINE_Y(st.line) + 2);
+  lcText.forEach((t, k) => {
+    const seen = k === 5 ? s >= 4 : s >= k;              // pass 1 reveals LC line by line
+    t.setAttribute("class", "mono small " + (cpu < 0 && k === st.line ? "lc" : "mute") + (seen ? "" : " hidden"));
+  });
+  $("symRow").textContent = s >= 4 ? "ADDR  x3003" : "";
+  show("calc", s >= 5);
+  show("c3", s >= 6);
+  ramText.forEach((t, i) => t.textContent = s >= (i === 0 ? 6 : 7) ? RAMV[i] : "?");
+
+  // PC and its pointer into RAM
+  $("pcVal").textContent = cpu < 0 ? "" : cpu === 0 ? "x3000" : "x3001";
+  show("pcMark", cpu >= 0);
+  $("pcMark").setAttribute("transform", `translate(0, ${LINE_Y(cpu <= 0 ? 1 : 2) + 29})`);
+  $("pcMark").style.opacity = cpu <= 1 ? 1 : 0.35;
+
+  // IR
+  $("irHex").textContent = cpu >= 1 ? "x2202" : "";
+  irCells.forEach(([r, t], i) => {
+    t.textContent = cpu >= 1 ? IR[i] : "";
+    let c = "bit";
+    if (cpu >= 2) c += i < 4 ? " op" : i < 7 ? " dr" : " off";
+    if (cpu === 3 && i === 7) c += " sign";
+    r.setAttribute("class", c);
+  });
+  show("irBits", true);
+  show("fields", cpu >= 2);
+
+  // SEXT
+  show("sextDetail", cpu >= 3);
+  sxCells.forEach((r, i) => r.setAttribute("class", "bit " + (cpu === 3 && i < 7 ? "copy" : cpu === 3 && i === 7 ? "sign" : "off")));
+
+  // adder, address path, register
+  show("sxVal", cpu >= 4); show("pcIn", cpu >= 4);
+  show("wAddr", !mar); show("marParts", mar);
+  show("addrLbl", cpu >= 4);
+  $("addrLbl").textContent = mar ? "address" : "address = x3003";
+  $("marVal").textContent = cpu >= 4 ? "x3003" : "";
+  const r2 = cpu >= 5;
+  regVal[1].textContent = r2 ? "x4000" : "?";
+  regVal[1].setAttribute("class", r2 ? "mono acc" : "mono mute");
+  regVal[1].setAttribute("font-weight", r2 ? 700 : 400);
+
+  $("back").disabled = s === 0;
+  $("next").disabled = s === STEPS.length - 1;
+
+  if (!animate) return;
+  const ramPos = { x: 510, y: LINE_Y(1) + 22 };
+  if (s === 6) {
+    ramText[0].textContent = "?";
+    fly("x2202", line({ x: 180, y: 566 }, ramPos), () => ramText[0].textContent = "x2202");
+  }
+  if (cpu === 1) {
+    show("irBits", false);
+    $("pcVal").textContent = "x3000";
+    fly("x2202", line(ramPos, { x: 1000, y: 107 }), () => { show("irBits", true); $("pcVal").textContent = "x3001"; });
+  }
+  if (cpu === 5) {
+    regVal[1].textContent = "?";
+    const p = $("wData"), L = p.getTotalLength();
+    fly("x4000", t => p.getPointAtLength(t * L), () => regVal[1].textContent = "x4000");
+  }
+}
+
+const line = (a, b) => t => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+function fly(label, pos, done) {
+  const id = animId, tok = $("token"), dur = 1300, t0 = performance.now();
+  $("tokenText").textContent = label;
+  tok.classList.remove("hidden");
+  function frame(now) {
+    if (id !== animId) return;                 // a newer render took over
+    const t = Math.min(1, (now - t0) / dur), e = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+    const p = pos(e);
+    tok.setAttribute("transform", `translate(${p.x}, ${p.y})`);
+    if (t < 1) requestAnimationFrame(frame);
+    else { tok.classList.add("hidden"); done(); }
+  }
+  frame(t0);
+}
+
+function go(d) {
+  const s = Math.max(0, Math.min(STEPS.length - 1, step + d));
+  if (s === step) return;
+  step = s;
+  render(step, d > 0);
+}
+$("next").onclick = () => go(1);
+$("back").onclick = () => go(-1);
+$("marTog").onchange = e => { e.target.blur(); render(step, false); };
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); go(1); }
+  if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); go(-1); }
+});
+render(0, false);
+</script>
+</body>
+</html>
