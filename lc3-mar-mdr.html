@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAR and MDR</title>
+<style>
+  :root {
+    --bg: #fafaf7; --ink: #1d1d1f; --muted: #6b6b70; --line: #c9c9cf;
+    --box: #ffffff; --mar: #7a3fb0; --mdr: #1f5fd6; --pc: #2f8a1f; --hot: #fff1b8;
+    --mem: #f2f2ee;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 18px 20px 30px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .stage { display: grid; grid-template-columns: 1fr 150px 360px; gap: 0; align-items: stretch; }
+  .panel { background: var(--box); border: 2px solid var(--ink); border-radius: 10px; padding: 12px 14px; }
+  .panel h2 { margin: 0 0 10px; font-size: 18px; }
+  .regs { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; }
+  .reg { font: 600 18px ui-monospace, Menlo, monospace; border: 1.5px solid var(--line); border-radius: 6px;
+    padding: 4px 10px; min-width: 150px; transition: background .25s; }
+  .lab { font-weight: 600; text-align: right; }
+  .lab.pc { color: var(--pc); }
+  .door { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .door .lab.mar { color: var(--mar); } .door .lab.mdr { color: var(--mdr); }
+  .door .reg.mar { border-color: var(--mar); border-width: 2.5px; }
+  .door .reg.mdr { border-color: var(--mdr); border-width: 2.5px; }
+  .hot { background: var(--hot) !important; }
+  .wires { position: relative; }
+  .wires svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .wire { stroke: var(--line); stroke-width: 5; fill: none; transition: stroke .25s; }
+  .wire.on.a { stroke: var(--mar); } .wire.on.d { stroke: var(--mdr); }
+  .wlabel { font-size: 14px; fill: var(--muted); }
+  table.mem { border-collapse: collapse; width: 100%; font: 16px ui-monospace, Menlo, monospace; }
+  table.mem td { border: 1px solid var(--line); padding: 5px 8px; transition: background .25s; }
+  table.mem td.addr { color: var(--muted); width: 70px; }
+  table.mem td.val { font-weight: 600; width: 80px; }
+  table.mem td.asm { color: var(--muted); font-size: 14px; }
+  table.mem tr.cur td.asm { color: var(--pc); font-weight: 600; }
+  .step { margin-top: 16px; background: var(--box); border: 2px solid var(--ink); border-radius: 10px;
+    padding: 12px 16px; min-height: 92px; }
+  .phase { display: inline-block; font-weight: 700; font-size: 14px; letter-spacing: .04em; text-transform: uppercase;
+    padding: 2px 8px; border-radius: 5px; background: #eee; margin-right: 8px; }
+  .phase.fetch { background: #e6dcf3; color: var(--mar); }
+  .phase.exec { background: #dbe6fb; color: var(--mdr); }
+  .rtl { font: 600 19px ui-monospace, Menlo, monospace; margin: 6px 0 2px; }
+  .why { color: var(--muted); }
+  .controls { display: flex; gap: 10px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 600; padding: 8px 18px; border-radius: 8px; border: 2px solid var(--ink);
+    background: var(--box); cursor: pointer; }
+  button.primary { background: var(--ink); color: #fff; }
+  button:disabled { opacity: .35; cursor: default; }
+  .hint { color: var(--muted); font-size: 14px; }
+  .tally { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .chip { border: 2px solid var(--line); border-radius: 8px; padding: 6px 12px; min-width: 150px; background: var(--box); }
+  .chip b { font-family: ui-monospace, Menlo, monospace; }
+  .chip .n { font-size: 22px; font-weight: 700; }
+  .chip.done { border-color: var(--ink); }
+  .chip.now { border-color: var(--pc); box-shadow: 0 0 0 2px var(--pc) inset; }
+  .dots span { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 4px; vertical-align: -2px; }
+  .dots .f { background: var(--mar); } .dots .x { background: var(--mdr); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MAR and MDR: the processor's door to memory</h1>
+  <p class="sub">Every instruction goes through the door at least once, to fetch its own machine code.</p>
+
+  <div class="stage">
+    <div class="panel" id="cpu">
+      <h2>Processor</h2>
+      <div class="regs">
+        <div class="lab pc">PC</div><div class="reg" id="r-PC"></div>
+        <div class="lab">IR</div><div class="reg" id="r-IR"></div>
+        <div class="lab">R1</div><div class="reg" id="r-R1"></div>
+        <div class="lab">R2</div><div class="reg" id="r-R2"></div>
+        <div class="lab">R3</div><div class="reg" id="r-R3"></div>
+      </div>
+      <div class="door regs">
+        <div class="lab mar">MAR</div><div class="reg mar" id="r-MAR"></div>
+        <div class="lab mdr">MDR</div><div class="reg mdr" id="r-MDR"></div>
+      </div>
+    </div>
+
+    <div class="wires" id="wires">
+      <svg id="svg"></svg>
+    </div>
+
+    <div class="panel">
+      <h2>Memory</h2>
+      <table class="mem" id="mem"></table>
+    </div>
+  </div>
+
+  <div class="step" id="step"></div>
+  <div class="controls">
+    <button id="back">&larr; Back</button>
+    <button id="next" class="primary">Next &rarr;</button>
+    <button id="restart">Start over</button>
+    <span class="hint">Arrow keys work too.</span>
+  </div>
+
+  <div class="tally" id="tally"></div>
+</div>
+
+<script>
+const PROG = [
+  { a: 0x3000, v: 0x14A1, asm: "ADD R2, R2, #1" },
+  { a: 0x3001, v: 0x2203, asm: "LD  R1, NUM" },
+  { a: 0x3002, v: 0xE602, asm: "LEA R3, NUM" },
+  { a: 0x3003, v: 0x3402, asm: "ST  R2, RESULT" },
+  { a: 0x3004, v: 0xF025, asm: "HALT" },
+  { a: 0x3005, v: 0x0007, asm: "NUM    .FILL #7" },
+  { a: 0x3006, v: 0x0000, asm: "RESULT .FILL #0" },
+];
+const INSTRS = ["ADD", "LD", "LEA", "ST"];
+const hex = n => "x" + (n & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+
+// Build the list of states. Each step: phase, rtl text, why text, register/memory changes, highlights.
+function buildSteps() {
+  const S = [];
+  let st = { PC: 0x3000, IR: null, R1: 0, R2: 4, R3: 0, MAR: null, MDR: null, mem: {} };
+  PROG.forEach(p => st.mem[p.a] = p.v);
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const push = (o) => S.push(Object.assign({ st: clone(st) }, o));
+  push({ phase: "", rtl: "Press Next to start.", why: "The program is already in memory (the assembler and loader put it there). R2 starts as 4.", hot: [], wires: [], instr: -1, uses: null });
+
+  const uses = [0, 0, 0, 0];
+  const fetch = (k) => {
+    const pc = st.PC;
+    st.MAR = pc; st.PC = pc + 1;
+    push({ phase: "fetch", rtl: `MAR ← PC (${hex(pc)}),  PC ← PC + 1`, why: `Which instruction? The one at ${hex(pc)}. Its address goes through the MAR.`, hot: ["MAR", "PC"], wires: ["a"], instr: k, memhot: pc, uses: uses.slice() });
+    st.MDR = st.mem[pc]; uses[k]++;
+    push({ phase: "fetch", rtl: `MDR ← M[MAR]  (${hex(st.MDR)})`, why: "Memory hands back the machine code, through the MDR.", hot: ["MDR"], wires: ["a", "dr"], instr: k, memhot: pc, uses: uses.slice(), used: true });
+    st.IR = st.MDR;
+    push({ phase: "fetch", rtl: `IR ← MDR`, why: `The instruction is now in the IR: ${PROG.find(p => p.a === pc).asm}.`, hot: ["IR"], wires: [], instr: k, uses: uses.slice() });
+  };
+
+  // ADD R2, R2, #1
+  fetch(0);
+  st.R2 = st.R2 + 1;
+  push({ phase: "execute", rtl: "R2 ← R2 + 1  (5)", why: "ADD doesn't touch memory. Total for ADD: 1 trip through the door (the fetch).", hot: ["R2"], wires: [], instr: 0, uses: uses.slice(), endOf: 0 });
+
+  // LD R1, NUM
+  fetch(1);
+  st.MAR = 0x3005;
+  push({ phase: "execute", rtl: "MAR ← PC + 3  (x3005)", why: "LD needs data from memory, so its address goes through the MAR too.", hot: ["MAR"], wires: ["a"], instr: 1, memhot: 0x3005, uses: uses.slice() });
+  st.MDR = 7; uses[1]++;
+  push({ phase: "execute", rtl: "MDR ← M[MAR]  (x0007)", why: "Second trip through the door.", hot: ["MDR"], wires: ["a", "dr"], instr: 1, memhot: 0x3005, uses: uses.slice(), used: true });
+  st.R1 = 7;
+  push({ phase: "execute", rtl: "R1 ← MDR  (7)", why: "Total for LD: 2 trips (fetch + data).", hot: ["R1"], wires: [], instr: 1, uses: uses.slice(), endOf: 1 });
+
+  // LEA R3, NUM
+  fetch(2);
+  st.R3 = 0x3005;
+  push({ phase: "execute", rtl: "R3 ← PC + 2  (x3005)", why: "LEA computes the same address as LD, but never reads it. No MAR! Total for LEA: 1 trip.", hot: ["R3"], wires: [], instr: 2, uses: uses.slice(), endOf: 2 });
+
+  // ST R2, RESULT
+  fetch(3);
+  st.MAR = 0x3006;
+  push({ phase: "execute", rtl: "MAR ← PC + 2  (x3006)", why: "ST writes to memory: the address goes through the MAR.", hot: ["MAR"], wires: ["a"], instr: 3, memhot: 0x3006, uses: uses.slice() });
+  st.MDR = st.R2;
+  push({ phase: "execute", rtl: "MDR ← R2  (5)", why: "The value to write goes in the MDR.", hot: ["MDR"], wires: [], instr: 3, uses: uses.slice() });
+  st.mem[0x3006] = st.MDR; uses[3]++;
+  push({ phase: "execute", rtl: "M[MAR] ← MDR", why: "Memory stores it. Total for ST: 2 trips (fetch + write).", hot: [], wires: ["a", "dw"], instr: 3, memhot: 0x3006, uses: uses.slice(), used: true, endOf: 3 });
+
+  push({ phase: "", rtl: "Every instruction used the door at least once: to fetch itself.", why: "Loads and stores use it a second time for their data. (HALT is a TRAP: it reads memory too, for the vector table.)", hot: [], wires: [], instr: 4, uses: uses.slice() });
+  return S;
+}
+
+const STEPS = buildSteps();
+let i = 0;
+
+function drawWires(on) {
+  const w = document.getElementById("wires"), svg = document.getElementById("svg");
+  const r = w.getBoundingClientRect();
+  const mar = document.getElementById("r-MAR").getBoundingClientRect();
+  const mdr = document.getElementById("r-MDR").getBoundingClientRect();
+  const ya = mar.top + mar.height / 2 - r.top, yd = mdr.top + mdr.height / 2 - r.top;
+  const W = r.width;
+  svg.innerHTML = `
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>
+    </defs>
+    <line class="wire a ${on.includes('a') ? 'on' : ''}" x1="0" y1="${ya}" x2="${W - 4}" y2="${ya}" marker-end="url(#ah)"/>
+    <text class="wlabel" x="${W / 2}" y="${ya - 10}" text-anchor="middle">address</text>
+    <line class="wire d" x1="6" y1="${yd}" x2="${W - 4}" y2="${yd}" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    ${on.includes('dr') ? `<line class="wire d on" x1="6" y1="${yd}" x2="${W - 4}" y2="${yd}" marker-start="url(#ah)"/>` : ''}
+    ${on.includes('dw') ? `<line class="wire d on" x1="6" y1="${yd}" x2="${W - 4}" y2="${yd}" marker-end="url(#ah)"/>` : ''}
+    <text class="wlabel" x="${W / 2}" y="${yd - 10}" text-anchor="middle">${on.includes('dr') ? 'data (read)' : on.includes('dw') ? 'data (write)' : 'data'}</text>`;
+}
+
+function render() {
+  const s = STEPS[i], st = s.st;
+  const show = (k, v) => { const el = document.getElementById("r-" + k); el.textContent = v === null ? "—" : hex(v); el.classList.toggle("hot", s.hot.includes(k)); };
+  ["PC", "IR", "R1", "R2", "R3", "MAR", "MDR"].forEach(k => show(k, st[k]));
+  const curPC = (s.instr >= 0 && s.instr < 4) ? 0x3000 + s.instr : (s.instr === 4 ? 0x3004 : null);
+  document.getElementById("mem").innerHTML = PROG.map(p =>
+    `<tr class="${p.a === curPC ? 'cur' : ''}"><td class="addr">${hex(p.a)}</td><td class="val ${s.memhot === p.a ? 'hot' : ''}">${hex(st.mem[p.a])}</td><td class="asm">${p.asm}</td></tr>`).join("");
+  const ph = s.phase ? `<span class="phase ${s.phase === 'fetch' ? 'fetch' : 'exec'}">${s.phase}</span>` : "";
+  const name = (s.instr >= 0 && s.instr < 4) ? `<b>${PROG[s.instr].asm}</b>` : "";
+  document.getElementById("step").innerHTML = `${ph}${name}<div class="rtl">${s.rtl}</div><div class="why">${s.why}</div>`;
+  const u = s.uses || [0, 0, 0, 0];
+  document.getElementById("tally").innerHTML = INSTRS.map((n, k) => {
+    const done = STEPS.slice(0, i + 1).some(x => x.endOf === k);
+    const now = s.instr === k;
+    const dots = Array.from({ length: u[k] }, (_, j) => `<span class="${j === 0 ? 'f' : 'x'}"></span>`).join("");
+    return `<div class="chip ${done ? 'done' : ''} ${now ? 'now' : ''}"><b>${n}</b> &nbsp;trips through the door: <span class="n">${(done || now) ? u[k] : ""}</span><div class="dots">${dots}</div></div>`;
+  }).join("");
+  drawWires(s.wires);
+  document.getElementById("back").disabled = i === 0;
+  document.getElementById("next").disabled = i === STEPS.length - 1;
+}
+
+document.getElementById("next").onclick = () => { if (i < STEPS.length - 1) { i++; render(); } };
+document.getElementById("back").onclick = () => { if (i > 0) { i--; render(); } };
+document.getElementById("restart").onclick = () => { i = 0; render(); };
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") document.getElementById("next").click();
+  if (e.key === "ArrowLeft") document.getElementById("back").click();
+});
+window.addEventListener("resize", render);
+{ const h = parseInt(location.hash.slice(1)); if (h >= 0 && h < STEPS.length) i = h; }
+render();
+</script>
+</body>
+</html>
