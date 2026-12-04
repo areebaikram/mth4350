@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C to LC-3 Compiler</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #6a7282; --line: #dde1e8;
+  --accent: #2f5fd0; --accent-ink: #ffffff; --soft: #eef2fb;
+  --hl: #fff2b8; --hl-ink: #5a4500; --ok: #d8f5dd; --ok-ink: #11602a;
+  --err: #c62828; --err-soft: #fdecec; --warn: #9a6400; --warn-soft: #fff6e0; --dim: #a7adb8;
+  --lab: #2f5fd0; --cmt: #8a8f99;
+  --c-ink: #0f6b5c; --c-soft: #e6f5f1; --band0: #9cc9bf; --band1: #d9b77c;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --panel: #1c2028; --ink: #e4e7ee; --muted: #9aa2b1; --line: #2e3440;
+    --accent: #6d95ff; --accent-ink: #0d1220; --soft: #232b3d;
+    --hl: #4a3f12; --hl-ink: #ffe9a3; --ok: #173d24; --ok-ink: #a9efbd;
+    --err: #ff7b7b; --err-soft: #3a1f22; --warn: #f0c060; --warn-soft: #3a3020; --dim: #596172;
+    --lab: #8fb0ff; --cmt: #7b8291;
+    --c-ink: #7fd8c4; --c-soft: #17302b; --band0: #3f7f72; --band1: #8a6d3b;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 17px; margin: 0 8px 0 0; white-space: nowrap; }
+.group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.sep { width: 1px; height: 26px; background: var(--line); }
+button { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--soft); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+input[type=text] { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+a.navlink { font-size: 13px; color: var(--accent); }
+#status { padding: 6px 16px; font-size: 13px; background: var(--soft); border-bottom: 1px solid var(--line); min-height: 30px; }
+#status.err { background: var(--err-soft); color: var(--err); }
+#status.ok { background: var(--ok); color: var(--ok-ink); }
+main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 41px; }
+.panel h2 .right { margin-left: auto; display: flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: 0; flex-wrap: wrap; }
+.code { position: relative; flex: 1; display: flex; min-height: 240px; overflow: hidden; font: 13px/20px var(--mono); }
+.gutter { width: 46px; flex: none; overflow: hidden; background: var(--bg); border-right: 1px solid var(--line); color: var(--dim); text-align: right; user-select: none; }
+.gutter > div { padding: 6px 0; }
+.gutter > div > div { height: 20px; padding-right: 6px; }
+.gutter .errline { color: var(--err); font-weight: 700; }
+.area { position: relative; flex: 1; min-width: 0; }
+textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 6px 8px; font: 13px/20px var(--mono); background: transparent; color: var(--ink); white-space: pre; overflow: auto; tab-size: 4; }
+#asmView { position: absolute; inset: 0; overflow: auto; padding: 6px 0; white-space: pre; }
+#asmView div { height: 20px; padding: 0 8px; display: flex; }
+#asmView div .n { width: 42px; flex: none; text-align: right; padding-right: 10px; color: var(--dim); user-select: none; }
+#asmView div.flash { background: var(--hl); color: var(--hl-ink); }
+#asmView .lab { color: var(--lab); font-weight: 600; }
+#asmView .cmt { color: var(--cmt); }
+#asmView .empty { color: var(--muted); padding: 16px; white-space: normal; height: auto; display: block; font-family: system-ui, sans-serif; }
+#asmView div.r { border-left: 3px solid transparent; padding-left: 5px; }
+#asmView div.b0 { border-left-color: var(--band0); }
+#asmView div.b1 { border-left-color: var(--band1); }
+#asmView div.mapped { cursor: pointer; }
+#asmView div.cl, #asmView div.cl .cmt { color: var(--c-ink); font-weight: 600; }
+#asmView div.cl { background: var(--c-soft); }
+#asmView div.sel, #asmView div.sel.cl { background: var(--hl); color: var(--hl-ink); }
+#asmView div.sel .cmt, #asmView div.sel .lab { color: var(--hl-ink); }
+#asmView div.hid { display: none; }
+#asmView div.fold { cursor: pointer; color: var(--muted); background: var(--soft); font-family: system-ui, sans-serif; font-size: 12.5px; padding: 0 10px; margin: 2px 0; }
+#asmView div.fold:hover { color: var(--accent); }
+.chk { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.chk input { margin: 0; }
+#linkInfo { padding: 5px 10px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); min-height: 30px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#linkInfo b { color: var(--ink); }
+#linkInfo button { font-size: 12px; padding: 1px 8px; font-family: var(--mono); }
+#cHl { position: absolute; left: 0; right: 0; height: 20px; background: var(--hl); display: none; pointer-events: none; }
+#msgs { max-height: 140px; overflow: auto; border-top: 1px solid var(--line); font-size: 13px; }
+#msgs div { padding: 4px 10px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; }
+#msgs .e { color: var(--err); background: var(--err-soft); cursor: pointer; }
+#msgs .w { color: var(--warn); background: var(--warn-soft); cursor: pointer; }
+#jump { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); align-items: center; }
+#jump:empty { display: none; }
+#jump button { font-size: 12px; padding: 2px 8px; font-family: var(--mono); }
+.tips { font-size: 12.5px; color: var(--muted); padding: 6px 12px 8px; border-top: 1px solid var(--line); }
+.tips b { color: var(--ink); font-weight: 600; }
+.tips ul { margin: 4px 0 0; padding-left: 18px; }
+footer { padding: 4px 16px 10px; font-size: 12px; color: var(--muted); }
+footer details summary { cursor: pointer; }
+footer p { margin: 6px 0; max-width: 900px; }
+footer a { color: var(--accent); }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; }
+  .panel { min-height: 420px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>C to LC-3 Compiler</h1>
+  <div class="group">
+    <button id="bOpen" title="Open a .c file from your computer">Open…</button>
+    <input type="file" id="fileIn" accept=".c,.h,.txt,text/plain" hidden>
+    <input type="text" id="fname" value="program.c" size="13" aria-label="C file name" title="The file name also appears inside the compiler's labels">
+    <button id="bSaveC">Download .c</button>
+  </div>
+  <div class="sep"></div>
+  <button id="bCompile" class="primary" title="Compile the C code to LC-3 assembly (Ctrl+Enter)">Compile</button>
+  <div class="sep"></div>
+  <div class="group">
+    <button id="bSaveAsm" disabled>Download .asm</button>
+    <button id="bCopy" disabled>Copy .asm</button>
+    <button id="bSim" disabled title="Open this assembly in the LC-3 Simulator">Open in Simulator</button>
+  </div>
+  <a class="navlink" href="lc3-simulator.html" target="_blank" rel="noopener">LC-3 Simulator ↗</a>
+</header>
+<div id="status">Loading the compiler…</div>
+
+<main>
+  <section class="panel">
+    <h2>C code</h2>
+    <div class="code">
+      <div class="gutter"><div id="cGut"></div></div>
+      <div class="area"><div id="cHl"></div><textarea id="src" spellcheck="false" wrap="off" aria-label="C code"></textarea></div>
+    </div>
+    <div id="msgs"></div>
+    <div class="tips"><b>This compiler (lcc) uses C89, an older C:</b>
+      <ul>
+        <li>Declare variables at the top of a block: <code>int i;</code> first, then <code>for (i = 0; …)</code>. Not <code>for (int i = 0; …)</code>.</li>
+        <li>Array sizes must be numbers you write in the code. LC-3 has no <code>float</code> or <code>double</code>.</li>
+        <li>Use <code>printf</code>, <code>scanf</code>, <code>getchar</code>, and <code>putchar</code> from <code>&lt;stdio.h&gt;</code>. End <code>main</code> with <code>return 0;</code></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>LC-3 assembly <span class="right">
+      <label class="chk" title="Write each line of C as a comment above the assembly it turned into"><input type="checkbox" id="optC"> Show C lines</label>
+      <label class="chk" title="Fold away the startup code and the printf/scanf library code"><input type="checkbox" id="optMine"> Only my code</label>
+      <span id="asmInfo"></span></span></h2>
+    <div id="jump"></div>
+    <div id="linkInfo"></div>
+    <div class="code">
+      <div class="area"><div id="asmView"><div class="empty">Press <b>Compile</b> to see the LC-3 assembly here.</div></div></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <details>
+    <summary>About this compiler and credits</summary>
+    <p>This page runs <b>lcc</b>, the retargetable ANSI C compiler by Christopher W. Fraser and David R. Hanson, in the LC-3 version by Ajay Ladsaria and Sanjay J. Patel. The LC-3 version comes from the <a href="https://github.com/haplesshero13/lcc-lc3" target="_blank" rel="noopener">lcc-lc3</a> repository. It was compiled to WebAssembly with Emscripten so that it runs in your browser. Your code is not sent anywhere. lcc is available free of charge; see its <a href="lcc-CPYRIGHT.txt" target="_blank" rel="noopener">copyright notice</a>.</p>
+    <p>The output is the same as running <code>lcc -L</code>: a startup section that sets up the stack and calls <code>main</code>, then your functions, then the library code for <code>printf</code>/<code>scanf</code>, then global data. The labels include your file name (for example <code>L2_program</code>). <b>Show C lines</b> uses lcc's own <code>-g</code> option, which writes each line of C as a comment (<code>;; C line 7: …</code>) above the assembly it turned into. The instructions are exactly the same with or without these comments. They are kept when you download the .asm or open it in the simulator. The LC-3 is described by Yale N. Patt and Sanjay J. Patel in <i>Introduction to Computing Systems</i>.</p>
+  </details>
+</footer>
+
+<script src="lcc-lc3.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var src = $('src'), asm = '', errLines = {};
+  var SAMPLE = [
+    '#include <stdio.h>',
+    '',
+    'int main() {',
+    '    int a[5] = {1, 2, 3, 4, 5};',
+    '    int i;',
+    '    int sum = 0;',
+    '    for (i = 0; i < 5; i++) {',
+    '        sum = sum + a[i];',
+    '    }',
+    '    printf("%d\\n", sum);',
+    '    return 0;',
+    '}',
+    ''
+  ].join('\n');
+  function store(k, v) { try { localStorage.setItem('lc3cc.' + k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem('lc3cc.' + k); } catch (e) { return null; } }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function status(html, kind) { $('status').innerHTML = html; $('status').className = kind || ''; }
+
+  src.value = load('src') || SAMPLE;
+  if (load('fname')) $('fname').value = load('fname');
+
+  // ---- C editor gutter
+  function renderGutter() {
+    var n = src.value.split('\n').length, h = [];
+    for (var i = 1; i <= n; i++) h.push('<div class="' + (errLines[i] ? 'errline' : '') + '">' + i + '</div>');
+    $('cGut').innerHTML = h.join('');
+    syncScroll();
+  }
+  function syncScroll() { $('cGut').style.transform = 'translateY(' + (-src.scrollTop) + 'px)'; var h = $('cHl'); if (h && h.dataset.l) h.style.top = (6 + (h.dataset.l - 1) * 20 - src.scrollTop) + 'px'; }
+  src.addEventListener('scroll', syncScroll);
+  var t = null;
+  src.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { store('src', src.value); }, 400); renderGutter(); });
+  src.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); src.setRangeText('    ', src.selectionStart, src.selectionEnd, 'end'); src.dispatchEvent(new Event('input')); }
+  });
+  function goToLine(L) {
+    var lines = src.value.split('\n'), pos = 0;
+    for (var i = 0; i < L - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+    src.focus(); src.setSelectionRange(pos, pos + (lines[L - 1] || '').length);
+    src.scrollTop = Math.max(0, (L - 1) * 20 - src.clientHeight / 2);
+  }
+
+  function cleanName() {
+    var n = $('fname').value.trim() || 'program.c';
+    n = n.replace(/[^A-Za-z0-9_.]/g, '_');   // the name goes inside labels, so no '-'
+    if (!/\.c$/i.test(n)) n = n.replace(/\.[^.]*$/, '') + '.c';
+    if (!/^[A-Za-z_]/.test(n)) n = 'p' + n;
+    return n;
+  }
+
+  // ---- compile
+  var compileNo = 0;
+  function compile() {
+    if (typeof LCC === 'undefined') { status('The compiler file (lcc-lc3.js) did not load. Keep it in the same folder as this page.', 'err'); return; }
+    var name = cleanName();
+    $('bCompile').disabled = true;
+    status('Compiling…');
+    var t0 = performance.now(), code = src.value, my = ++compileNo;
+    // Compile twice: the plain output, and again with lcc's option that writes each C line
+    // as a comment (";; C line 7: ..."). The second is used only if its instructions are
+    // exactly the same as the first. (rcc reads at most 511 bytes of a line for the
+    // comments, so very long lines turn the option off. Count bytes: é or 中 is 2-3 bytes.)
+    var enc = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+    var tryC = !code.split('\n').some(function (l) { return (enc ? enc.encode(l).length : l.length * 3) > 480; });
+    Promise.all([
+      LCC.compile(code, { filename: name }),
+      tryC ? LCC.compile(code, { filename: name, cLines: 1 }).catch(function () { return null; }) : null
+    ]).then(function (both) {
+      if (my !== compileNo) return;      // a newer compile has started; it will report
+      var r = both[0], rc = both[1];
+      var ms = Math.round(performance.now() - t0);
+      $('bCompile').disabled = false;
+      errLines = {};
+      var html = [];
+      var problems = [];   // [C line or 0, message]: compiled, but the assembly will not work
+      function msg(line, L, warn) {
+        if (L && !warn) errLines[L] = true;
+        html.push('<div class="' + (warn ? 'w' : 'e') + '"' + (L ? ' data-l="' + L + '"' : '') + '>' + esc(line) + '</div>');
+      }
+      (r.errors || '').split('\n').forEach(function (line) {
+        if (!line.trim()) return;
+        var m = /\.c:(\d+)\b/.exec(line), L = m ? +m[1] : 0, warn = /warning/i.test(line);
+        var miss = /^error reading file ([A-Za-z_]\w*)\.asm/.exec(line);
+        if (miss) { problems.push([lineOf(code, miss[1]), 'The function ' + miss[1] + '() is called, but it is not defined anywhere. Check the spelling (for example printf, not prinf).']); return; }
+        msg(line, L, warn);
+        var inc = /Could not find include file <([^>]*)>/.exec(line);
+        if (inc) msg('Only <stdio.h> is available here (it has printf, scanf, getchar, putchar). Remove #include <' + inc[1] + '>.', L, true);
+      });
+      if (r.ok) problems = problems.concat(asmProblems(r.asm, code));
+      problems.forEach(function (p) { msg(p[1], p[0], false); });
+      $('msgs').innerHTML = html.join('');
+      renderGutter();
+      if (!r.ok) {
+        status('The C code has errors, so there is no assembly. Click an error to go to its line.', 'err');
+        setResult(null);
+        return;
+      }
+      var ann = null;
+      if (rc && rc.ok && stripC(rc.asm) === r.asm) ann = rc.asm;
+      setResult({ plain: r.asm, ann: ann, src: code, name: name });
+      if (src.value !== code) { linked = false; selectC(0); }   // edited while compiling
+      var n = asm.split('\n').length - 1;
+      if (problems.length) status('Compiled, but this assembly will not run correctly. See the red messages below the C code.', 'err');
+      else status('Compiled in ' + ms + ' ms: ' + n + ' lines of LC-3 assembly.' + (html.length ? ' (There are warnings below the code.)' : ''), 'ok');
+    }).catch(function (e) {
+      if (my !== compileNo) return;
+      $('bCompile').disabled = false;
+      status('The compiler crashed: ' + esc(e && e.message || e), 'err');
+    });
+  }
+  // first line of the C code that mentions name (0 if none)
+  function lineOf(code, name) {
+    var re = new RegExp('\\b' + name + '\\b'), ls = code.split('\n');
+    for (var i = 0; i < ls.length; i++) if (re.test(ls[i])) return i + 1;
+    return 0;
+  }
+  // Things lcc accepts but that make assembly the simulator (and LC3Tools) cannot use.
+  var RESERVED = /^(ADD|AND|NOT|LDR?|LDI|LEA|STR?|STI|JMP|JSRR?|RET|RTI|TRAP|BRN?Z?P?|GETC|OUT|PUTC|PUTSP?|IN|HALT|NOP|R[0-7]|[xX][0-9a-fA-F]+|[bB][01]+)$/i;
+  function asmProblems(text, code) {
+    var out = [], lines = text.split('\n'), d = lines.indexOf('GLOBAL_DATA_START'), seen = {};
+    if (!/^main\s*$/m.test(text)) out.push([0, 'There is no main function. Every program needs int main() { ... return 0; }']);
+    for (var i = d < 0 ? lines.length : d + 1; i < lines.length; i++) {
+      var m = /^([A-Za-z_]\w*)\s+\./.exec(lines[i]); if (!m) continue;
+      var nm = m[1], lc = nm.toLowerCase();
+      if (/^(L\d+_|lc3_)/.test(nm) || /^(printf|scanf|putchar|getchar)$/.test(nm)) { seen[lc] = nm; continue; }
+      if (RESERVED.test(nm)) out.push([lineOf(code, nm), 'Rename "' + nm + '": LC-3 assembly reads it as ' +
+        (/^R[0-7]$/i.test(nm) ? 'a register' : OPS.test(nm) ? 'an instruction' : 'a number') + ', so it cannot be a variable or function name.']);
+      else if (seen[lc] && seen[lc] !== nm) out.push([lineOf(code, nm), 'The names "' + seen[lc] + '" and "' + nm + '" differ only in capital letters. LC-3 labels ignore capitals, so rename one of them.']);
+      seen[lc] = nm;
+    }
+    var q = /^\S*\s*\.STRINGZ\s+(.*)$/;
+    lines.forEach(function (ln) {
+      var m = q.exec(ln);
+      if (m && (m[1].match(/"/g) || []).length > 2) out.push([0, 'A string in your program has a quote mark (\\") inside it. This compiler cannot put one in an LC-3 string. Print it separately with putchar(34); instead.']);
+    });
+    return out;
+  }
+  $('msgs').addEventListener('click', function (e) { var d = e.target.closest('div[data-l]'); if (d) goToLine(+d.dataset.l); });
+  $('bCompile').onclick = compile;
+
+  // ---- assembly view
+  function fnNames(c) {
+    var names = [], re = /^[ \t]*(?:static[ \t]+)?(?:unsigned[ \t]+|signed[ \t]+)?(?:int|void|char|short|long)[ \t*]+([A-Za-z_]\w*)[ \t]*\([^;{]*\)[ \t\n]*\{/gm, m;
+    while ((m = re.exec(c))) if (names.indexOf(m[1]) < 0) names.push(m[1]);
+    return names;
+  }
+  var OPS = /^(ADD|AND|NOT|LDR?|LDI|LEA|STR?|STI|JMP|JSRR?|RET|RTI|TRAP|BRN?Z?P?|GETC|OUT|PUTC|PUTSP?|IN|HALT|NOP)$/i;
+  var CRE = /^;; C line (\d+):/;
+  function commentAt(ln) {   // index of the ';' that starts a comment, skipping strings
+    for (var i = 0, inq = false; i < ln.length; i++) {
+      var ch = ln[i];
+      if (inq && ch === '\\') { i++; continue; }
+      if (ch === '"') inq = !inq; else if (ch === ';' && !inq) return i;
+    }
+    return -1;
+  }
+  function stripC(text) { return text.split('\n').filter(function (l) { return !CRE.test(l); }).join('\n'); }
+
+  var res = null;          // { plain, ann, src } from the last good compile
+  var linked = false;      // false once the C code is edited after compiling
+  var rowsC = [];          // rowsC[i] = C line for displayed asm line i+1 (0 = none)
+  var selC = 0;            // the C line that is highlighted now
+  var openSec = {};        // folded sections the student opened
+  var annIsC = [];         // annIsC[i]: line i of the annotated output is a ";; C line" comment
+  var shownC = false;      // the view now shows the annotated output
+  var optC = $('optC'), optMine = $('optMine');
+  optC.checked = load('clines') !== '0';
+  optMine.checked = load('mine') === '1';
+  optC.onchange = function () { store('clines', optC.checked ? '1' : '0'); render(); };
+  optMine.onchange = function () { store('mine', optMine.checked ? '1' : '0'); openSec = {}; render(); };
+
+  function setResult(r) { res = r; linked = !!(r && r.ann); selC = 0; openSec = {}; render(); }
+
+  // Which part of the lc3pp output each line is in: the startup code (crt0), the student's
+  // code, the library (scanf/printf/putchar/getchar from lc3lib), or the global data.
+  function sections(lines) {
+    var n = lines.length, a = 0, d = n, lib, i;
+    for (i = 0; i < n; i++) if (/^GLOBAL_MAIN_POINTER\b/.test(lines[i])) { a = i + 1; break; }
+    for (i = a; i < n; i++) if (/^GLOBAL_DATA_START\s*$/.test(lines[i])) { d = i; break; }
+    lib = d;
+    for (i = a; i < d; i++) if (/^;\s*(void|char|int)\s+(scanf|printf|putchar|getchar)\s*\(/.test(lines[i])) { lib = i; break; }
+    if (lib < d) while (lib > a && /^(;+\s*)?$/.test(lines[lib - 1]) && !CRE.test(lines[lib - 1])) lib--;   // the banner above it
+    var sec = [];
+    for (i = 0; i < n; i++) sec.push(i < a ? 'start' : i < lib ? 'user' : i < d ? 'lib' : 'data');
+    return sec;
+  }
+
+  function render() {
+    var view = $('asmView');
+    selC = linked ? selC : 0;
+    showCHl(0);
+    if (!res) {
+      asm = '';
+      ['bSaveAsm', 'bCopy', 'bSim'].forEach(function (id) { $(id).disabled = true; });
+      view.innerHTML = '<div class="empty">No assembly yet.</div>'; $('jump').innerHTML = ''; $('asmInfo').textContent = '';
+      $('linkInfo').innerHTML = ''; optC.disabled = false; return;
+    }
+    optC.disabled = !res.ann;
+    optC.parentNode.title = res.ann ? 'Write each line of C as a comment above the assembly it turned into' : 'Not available for this program';
+    var showC = optC.checked && !!res.ann, text = showC ? res.ann : res.plain;
+    asm = text;
+    ['bSaveAsm', 'bCopy', 'bSim'].forEach(function (id) { $(id).disabled = false; });
+    var lines = text.replace(/\n$/, '').split('\n'), sec = sections(lines);
+
+    // C line for each displayed line, taken from the annotated output (its instructions are
+    // the same as the plain output's, so walk both together).
+    rowsC = []; annIsC = [];
+    if (res.ann) {
+      var al = res.ann.replace(/\n$/, '').split('\n'), asec = sections(al), cur = 0, plainC = [], cs = [], isC = [];
+      al.forEach(function (ln, i) {
+        var m = CRE.exec(ln);
+        if (asec[i] !== 'user') cur = 0; else if (m) cur = +m[1];
+        var c = asec[i] === 'user' ? cur : 0;
+        cs.push(c); isC.push(!!m);
+      });
+      // A label just above a C-line comment is where that C line's code starts (a loop's
+      // body, its test, the code after the loop), so give it to the next C line.
+      var pulled = [];
+      for (var q = al.length - 2; q >= 0; q--)
+        if (cs[q] && cs[q + 1] && !isC[q] && (isC[q + 1] || pulled[q + 1]) &&
+            /^([A-Za-z_]\w*)?\s*$/.test(al[q]) && !OPS.test(al[q].trim())) { cs[q] = cs[q + 1]; pulled[q] = true; }
+      annIsC = isC;
+      al.forEach(function (ln, i) { if (showC) rowsC.push(cs[i]); else if (!isC[i]) plainC.push(cs[i]); });
+      if (!showC) rowsC = plainC;
+      // blank lines: keep them in a group only when the group goes on after them
+      for (var i = rowsC.length - 1; i >= 0; i--) if (!lines[i] || !lines[i].trim()) rowsC[i] = (rowsC[i + 1] === rowsC[i]) ? rowsC[i] : 0;
+    }
+    if (rowsC.length !== lines.length) { rowsC = lines.map(function () { return 0; }); linked = false; }
+
+    var out = [], labels = {}, band = 0, prevC = 0, mine = optMine.checked;
+    var FOLD = {
+      start: 'Startup code: sets up the stack and R4, then calls main',
+      lib: 'Library code for printf / scanf / putchar / getchar'
+    };
+    lines.forEach(function (ln, i) {
+      var s = sec[i], hide = mine && FOLD[s] && !openSec[s];
+      if (mine && FOLD[s] && (i === 0 || sec[i - 1] !== s)) {
+        var j = i; while (j + 1 < lines.length && sec[j + 1] === s) j++;
+        out.push('<div class="fold" data-sec="' + s + '"' + (openSec[s] ? ' title="Click to fold these lines away"' : '') + '>' +
+          (openSec[s] ? '▾ ' : '▸ ') + esc(FOLD[s]) + ' (lines ' + (i + 1) + '–' + (j + 1) + ')' + (openSec[s] ? '' : ': click to show') + '</div>');
+      }
+      var code = ln, cmt = '', k = commentAt(ln);
+      if (k >= 0) { code = ln.slice(0, k); cmt = ln.slice(k); }
+      var m = /^([A-Za-z_]\w*)(.*)$/.exec(code);
+      if (m && OPS.test(m[1])) m = null;   // an instruction, not a label
+      var body = m ? '<span class="lab">' + esc(m[1]) + '</span>' + esc(m[2]) : esc(code);
+      if (m && !(m[1] in labels)) labels[m[1]] = i + 1;
+      var c = rowsC[i], cls = 'r';
+      if (c) {
+        if (c !== prevC) band ^= 1;
+        cls += ' mapped b' + band;
+      }
+      prevC = c || prevC;
+      if (CRE.test(ln)) cls += ' cl';
+      if (hide) cls += ' hid';
+      out.push('<div class="' + cls + '" data-l="' + (i + 1) + '"' + (c ? ' data-c="' + c + '" title="From C line ' + c + '"' : '') +
+        '><span class="n">' + (i + 1) + '</span><span>' + body + (cmt ? '<span class="cmt">' + esc(cmt) + '</span>' : '') + '</span></div>');
+    });
+    var anchor = topPlainLine();
+    view.innerHTML = out.join('');
+    shownC = showC;
+    if (anchor !== null) { var ar = row(plainToShown(anchor)); view.scrollTop = ar && ar.offsetParent ? ar.offsetTop : 0; }
+    $('asmInfo').textContent = lines.length + ' lines';
+    // quick links to the student's own functions
+    var btns = [];
+    // lcc labels a function's code lc3_NAME (main stays main); plain NAME is a pointer .FILL
+    fnNames(res.src).forEach(function (f) { var L = labels['lc3_' + f] || labels[f]; if (L) btns.push('<button data-l="' + L + '">' + esc(f) + '</button>'); });
+    ['printf', 'scanf'].forEach(function (f) { if (labels['lc3_' + f] && new RegExp('\\b' + f + '\\s*\\(').test(res.src)) btns.push('<button data-l="' + labels['lc3_' + f] + '">' + f + ' (library)</button>'); });
+    $('jump').innerHTML = btns.length ? 'Jump to: ' + btns.join('') : '';
+    selectC(selC, false);
+  }
+
+  // Line numbers differ between the plain and the annotated view; convert through the plain one.
+  function shownToPlain(L) {
+    if (!shownC) return L;
+    var p = 0; for (var i = 0; i < L - 1 && i < annIsC.length; i++) if (!annIsC[i]) p++;
+    return p + 1;
+  }
+  function plainToShown(P) {
+    if (!shownC) return P;
+    for (var i = 0, p = 0; i < annIsC.length; i++) if (!annIsC[i] && ++p === P) return i + 1;
+    return 1;
+  }
+  function topPlainLine() {   // the plain line number of the first visible row, or null
+    var view = $('asmView'), rs = view.querySelectorAll('div.r');
+    for (var i = 0; i < rs.length; i++) {
+      var r = rs[i]; if (!r.offsetParent) continue;
+      if (r.offsetTop + 20 > view.scrollTop) {
+        var L = +r.dataset.l;
+        if (shownC) while (L <= annIsC.length && annIsC[L - 1]) L++;   // a comment row: use the next instruction
+        return shownToPlain(L);
+      }
+    }
+    return null;
+  }
+  function row(L) { return $('asmView').querySelector('div[data-l="' + L + '"]'); }
+  function reveal(r) {                // open a folded section so that row r shows
+    if (r && r.classList.contains('hid')) {
+      var f = r.previousElementSibling; while (f && !f.classList.contains('fold')) f = f.previousElementSibling;
+      if (f) { openSec[f.dataset.sec] = true; render(); r = row(r.dataset.l); }
+    }
+    return r;
+  }
+  function scrollAsmTo(r, always) {
+    var view = $('asmView'); if (!r) return;
+    var top = r.offsetTop;
+    if (always || top < view.scrollTop + 10 || top + 20 > view.scrollTop + view.clientHeight - 10)
+      view.scrollTop = Math.max(0, top - 60);
+  }
+  function flash(r) { if (r) { r.classList.add('flash'); setTimeout(function () { r.classList.remove('flash'); }, 1400); } }
+  $('jump').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-l]'); if (!b) return;
+    var r = reveal(row(+b.dataset.l));
+    scrollAsmTo(r, true); flash(r);
+  });
+  $('asmView').addEventListener('click', function (e) {
+    var f = e.target.closest('div.fold');
+    if (f) { openSec[f.dataset.sec] = !openSec[f.dataset.sec]; render(); return; }
+    var r = e.target.closest('div[data-c]');
+    if (r && linked) { selectC(+r.dataset.c, false); scrollCTo(+r.dataset.c); }
+  });
+
+  // Highlight C line L and all of the assembly that came from it.
+  function selectC(L, scroll) {
+    var view = $('asmView');
+    Array.prototype.forEach.call(view.querySelectorAll('div.sel'), function (r) { r.classList.remove('sel'); });
+    selC = L;
+    var info = $('linkInfo');
+    if (!res) { info.innerHTML = ''; return; }
+    if (!res.ann) { info.innerHTML = 'Matching C lines to the assembly is not available for this program.'; showCHl(0); return; }
+    if (!linked) { info.innerHTML = 'The C code changed. Press <b>Compile</b> to update the assembly.'; showCHl(0); return; }
+    if (!L) { info.innerHTML = 'Click a line of C code to see the assembly it turned into, or click the assembly to see its C line.'; showCHl(0); return; }
+    showCHl(L);
+    // the runs of consecutive asm lines that came from line L
+    var runs = [], last = -2;
+    rowsC.forEach(function (c, i) {
+      if (c !== L) return;
+      if (i === last + 1) runs[runs.length - 1][1] = i + 1; else runs.push([i + 1, i + 1]);
+      last = i;
+    });
+    runs.forEach(function (rn) { for (var l = rn[0]; l <= rn[1]; l++) { var r = row(l); if (r) r.classList.add('sel'); } });
+    var srcLine = (res.src.split('\n')[L - 1] || '').trim();
+    if (!runs.length) {
+      info.innerHTML = '<b>C line ' + L + '</b> does not turn into any instructions by itself' +
+        (srcLine ? ' (<code>' + esc(srcLine.slice(0, 40)) + '</code>)' : '') + '.';
+      return;
+    }
+    info.innerHTML = '<b>C line ' + L + '</b> → assembly ' + (runs.length > 1 ? 'in ' + runs.length + ' places:' : runs[0][1] > runs[0][0] ? 'lines' : 'line') + ' ' +
+      runs.map(function (rn) { return '<button data-l="' + rn[0] + '">' + rn[0] + (rn[1] > rn[0] ? '–' + rn[1] : '') + '</button>'; }).join(' ') +
+      (runs.length > 1 && /^\s*(for|while)\b/.test(srcLine) ? '<span>(a loop’s test and update come after its body)</span>' : '');
+    if (scroll) {
+      scrollAsmTo(row(runs[0][0]), false);
+    }
+  }
+  $('linkInfo').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-l]'); if (!b) return;
+    var r = reveal(row(+b.dataset.l)); scrollAsmTo(r, true);
+  });
+
+  // C editor: highlight bar behind the textarea
+  function showCHl(L) {
+    var h = $('cHl');
+    if (!L) { h.style.display = 'none'; h.dataset.l = ''; return; }
+    h.dataset.l = L; h.style.display = 'block';
+    h.style.top = (6 + (L - 1) * 20 - src.scrollTop) + 'px';
+  }
+  function scrollCTo(L) {
+    var y = (L - 1) * 20;
+    if (y < src.scrollTop || y + 26 > src.scrollTop + src.clientHeight) src.scrollTop = Math.max(0, y - src.clientHeight / 2);
+    showCHl(L);
+  }
+  function caretLine() { return src.value.slice(0, src.selectionStart).split('\n').length; }
+  function onCaret() { if (res && linked && src.selectionStart === src.selectionEnd) selectC(caretLine(), true); }
+  src.addEventListener('click', onCaret);
+  src.addEventListener('keyup', function (e) { if (/^(Arrow|Page|Home|End)/.test(e.key)) onCaret(); });
+  src.addEventListener('input', function () { if (res && linked) { linked = false; selectC(0); } });
+
+
+  // ---- files
+  function download(text, name) {
+    var blob = new Blob([text.endsWith('\n') ? text : text + '\n'], { type: 'text/plain' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+  function asmName() { return ((res && res.name) || cleanName()).replace(/\.c$/i, '.asm'); }
+  $('bSaveC').onclick = function () { download(src.value, cleanName()); status('Downloaded ' + esc(cleanName()) + '.'); };
+  $('bSaveAsm').onclick = function () { download(asm, asmName()); status('Downloaded ' + esc(asmName()) + '.'); };
+  $('bCopy').onclick = function () {
+    function done() { status('Copied the assembly. Paste it into the LC-3 simulator or a text file.', 'ok'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(asm).then(done, fallback); else fallback();
+    function fallback() { var ta = document.createElement('textarea'); ta.value = asm; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { status('Copy failed. Use Download .asm instead.', 'err'); } ta.remove(); }
+  };
+  $('bSim').onclick = function () {
+    try {
+      localStorage.setItem('lc3sim.import', asm);
+      localStorage.setItem('lc3sim.importName', asmName());
+    } catch (e) { status('Your browser blocked passing the code to the simulator. Use Download .asm, then Open… in the simulator.', 'err'); return; }
+    window.open('lc3-simulator.html', '_blank', 'noopener');
+  };
+  $('bOpen').onclick = function () { $('fileIn').click(); };
+  $('fileIn').onchange = function () {
+    var f = this.files[0]; if (!f) return; this.value = '';
+    var rd = new FileReader();
+    rd.onload = function () {
+      src.value = String(rd.result).replace(/\r\n?/g, '\n'); $('fname').value = f.name;
+      store('src', src.value); store('fname', f.name); errLines = {}; $('msgs').innerHTML = ''; renderGutter(); setResult(null);
+      status('Opened ' + esc(f.name) + '. Press <b>Compile</b>.');
+    };
+    rd.readAsText(f);
+  };
+  $('fname').addEventListener('change', function () { store('fname', this.value); });
+  document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (!$('bCompile').disabled) compile(); } });
+
+  renderGutter();
+  if (typeof LCC === 'undefined') status('The compiler file (lcc-lc3.js) did not load. Keep it in the same folder as this page.', 'err');
+  else status('Write C code on the left, then press <b>Compile</b>.');
+})();
+</script>
+</body>
+</html>

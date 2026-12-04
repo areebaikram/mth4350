@@ -1,0 +1,1432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LC-3 Simulator</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #6a7282; --line: #dde1e8;
+  --accent: #2f5fd0; --accent-ink: #ffffff; --soft: #eef2fb;
+  --pc: #fff2b8; --pc-ink: #5a4500; --changed: #d8f5dd; --changed-ink: #11602a;
+  --err: #c62828; --err-soft: #fdecec; --warn: #9a6400; --warn-soft: #fff6e0;
+  --bp: #d32f2f; --dim: #a7adb8; --os: #8a6fb8;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --panel: #1c2028; --ink: #e4e7ee; --muted: #9aa2b1; --line: #2e3440;
+    --accent: #6d95ff; --accent-ink: #0d1220; --soft: #232b3d;
+    --pc: #4a3f12; --pc-ink: #ffe9a3; --changed: #173d24; --changed-ink: #a9efbd;
+    --err: #ff7b7b; --err-soft: #3a1f22; --warn: #f0c060; --warn-soft: #3a3020;
+    --bp: #ff6b6b; --dim: #596172; --os: #b49ae6;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 17px; margin: 0 8px 0 0; white-space: nowrap; }
+.group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.sep { width: 1px; height: 26px; background: var(--line); }
+button, .btn { font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled), .btn:hover { background: var(--soft); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+select, input[type=text] { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+label.small { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+#status { padding: 6px 16px; font-size: 13px; background: var(--soft); border-bottom: 1px solid var(--line); min-height: 30px; }
+#status.err { background: var(--err-soft); color: var(--err); }
+#status.warn { background: var(--warn-soft); color: var(--warn); }
+main { flex: 1; display: grid; grid-template-columns: minmax(300px, 1.05fr) minmax(380px, 1.25fr) minmax(270px, .8fr); gap: 10px; padding: 10px; min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.panel h2 .right { margin-left: auto; display: flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: 0; }
+.col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+
+/* editor */
+#editorWrap { position: relative; flex: 1; display: flex; min-height: 200px; overflow: hidden; font: 13px/20px var(--mono); }
+#gutter { width: 46px; flex: none; overflow: hidden; background: var(--bg); border-right: 1px solid var(--line); color: var(--dim); text-align: right; user-select: none; }
+#gutterInner { padding: 6px 0; }
+#gutter div { height: 20px; padding-right: 6px; cursor: pointer; position: relative; }
+#gutter div.has-addr { color: var(--muted); }
+#gutter div.bp::before { content: ""; position: absolute; left: 5px; top: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--bp); }
+#gutter div.errline { color: var(--err); font-weight: 700; }
+#gutter div.pcline { background: var(--pc); color: var(--pc-ink); font-weight: 700; }
+#editorArea { position: relative; flex: 1; min-width: 0; }
+#lineBar { position: absolute; left: 0; right: 0; height: 20px; background: var(--pc); opacity: .55; pointer-events: none; display: none; }
+#src { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 6px 8px; font: 13px/20px var(--mono); background: transparent; color: var(--ink); white-space: pre; overflow: auto; tab-size: 8; }
+#msgs { max-height: 130px; overflow: auto; border-top: 1px solid var(--line); font-size: 13px; }
+#msgs div { padding: 4px 10px; cursor: pointer; border-bottom: 1px solid var(--line); }
+#msgs .e { color: var(--err); background: var(--err-soft); }
+#msgs .w { color: var(--warn); background: var(--warn-soft); }
+#msgs .ok { color: var(--changed-ink); background: var(--changed); cursor: default; }
+#dirty { font-size: 12px; color: var(--warn); text-transform: none; letter-spacing: 0; display: none; }
+
+/* memory */
+#memView { flex: 1; overflow-y: auto; position: relative; font: 13px/22px var(--mono); min-height: 200px; }
+#memSpacer { position: relative; }
+.mrow { position: absolute; left: 0; right: 0; height: 22px; display: grid; grid-template-columns: 22px 66px 96px 176px 60px 1fr; align-items: center; white-space: nowrap; border-bottom: 1px solid transparent; }
+.mrow:hover { background: var(--soft); }
+.mrow > span { overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+.mrow .bpc { cursor: pointer; text-align: center; color: transparent; }
+.mrow .bpc::before { content: "●"; }
+.mrow:hover .bpc { color: var(--line); }
+.mrow.bp .bpc { color: var(--bp); }
+.mrow .addr { color: var(--muted); }
+.mrow .lab { color: var(--accent); font-weight: 600; }
+.mrow .lab.os { color: var(--os); font-weight: 400; }
+.mrow .bin { letter-spacing: -.02em; }
+.mrow .hex { cursor: text; }
+.mrow.zero .bin, .mrow.zero .hex, .mrow.zero .ins { color: var(--dim); }
+.mrow.pc { background: var(--pc); color: var(--pc-ink); }
+.mrow.pc .addr::before { content: "▶ "; }
+.mrow.chg { background: var(--changed); color: var(--changed-ink); }
+.mrow .ins.data { color: var(--muted); font-style: italic; }
+.memhead { display: grid; grid-template-columns: 22px 66px 96px 176px 60px 1fr; font-size: 11px; color: var(--muted); padding: 3px 0; border-bottom: 1px solid var(--line); font-family: var(--mono); }
+.cellEdit { font: 13px var(--mono); width: 60px; padding: 0 2px; }
+
+/* registers */
+#regs { font: 13px/1.5 var(--mono); padding: 6px 10px; display: grid; grid-template-columns: 42px 70px 1fr; gap: 1px 8px; align-items: center; }
+#regs .rn { color: var(--muted); font-weight: 600; }
+#regs input { font: 13px var(--mono); width: 66px; padding: 1px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: inherit; }
+#regs input:hover { border-color: var(--line); }
+#regs input:focus { border-color: var(--accent); outline: none; background: var(--panel); }
+#regs .dec { color: var(--muted); font-size: 12px; }
+#regs .chg input, #regs .chg.dec { background: var(--changed); color: var(--changed-ink); }
+#cc { display: flex; gap: 4px; }
+#cc span { padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--dim); }
+#cc span.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+#counter { font-size: 12px; color: var(--muted); padding: 2px 10px 8px; }
+
+/* console */
+#console { flex: 1; min-height: 120px; overflow: auto; padding: 8px 10px; font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-all; outline: none; cursor: text; }
+#console:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+#console .cursor { display: inline-block; width: 7px; height: 14px; vertical-align: -2px; background: var(--muted); opacity: 0; }
+#console:focus .cursor { opacity: .7; }
+#conHint { font-size: 12px; color: var(--muted); padding: 4px 10px 6px; border-top: 1px solid var(--line); }
+#conHint.waiting { color: var(--warn); background: var(--warn-soft); font-weight: 600; }
+
+footer { padding: 4px 16px 10px; font-size: 12px; color: var(--muted); }
+footer details summary { cursor: pointer; }
+footer p { margin: 6px 0; max-width: 900px; }
+footer a { color: var(--accent); }
+
+@media (max-width: 1100px) {
+  main { grid-template-columns: 1fr 1fr; }
+  #colEditor { grid-column: 1 / -1; min-height: 360px; }
+}
+@media (max-width: 720px) {
+  main { grid-template-columns: 1fr; }
+  #colMem { min-height: 420px; }
+  header { padding: 8px 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>LC-3 Simulator</h1>
+  <div class="group">
+    <button id="bOpen" title="Open an .asm file from your computer">Open…</button>
+    <input type="file" id="fileIn" accept=".asm,.txt,text/plain" hidden>
+    <input type="text" id="fname" value="program.asm" size="13" title="File name used when downloading" aria-label="File name">
+    <button id="bSave" title="Download the code in the editor as an .asm file">Download .asm</button>
+  </div>
+  <div class="sep"></div>
+  <div class="group">
+    <button id="bAsm" class="primary" title="Assemble the code and load it into memory (Ctrl+Enter)">Assemble &amp; Load</button>
+  </div>
+  <div class="sep"></div>
+  <div class="group">
+    <button id="bRun" title="Run until HALT or a breakpoint (F5)">Run</button>
+    <button id="bPause" title="Pause">Pause</button>
+    <button id="bStep" title="Do one instruction. If it is a TRAP or JSR/JSRR, go inside it (F11)">Step In</button>
+    <button id="bOver" title="Do one instruction. A TRAP or JSR/JSRR is done all at once (F10)">Step Over</button>
+    <button id="bOut" title="Finish the current subroutine or TRAP and stop right after it returns (Shift+F11)">Step Out</button>
+    <button id="bBack" title="Undo the last instruction (F9)">Step Back</button>
+    <button id="bReset" title="Reload the program and start over">Reset</button>
+  </div>
+  <div class="sep"></div>
+  <label class="small" title="How the TRAP instruction saves the return address">TRAP:
+    <select id="trapMode">
+      <option value="new">Supervisor stack, RTI (like LC3Tools)</option>
+      <option value="old">R7 ← PC, return with RET (older LC-3)</option>
+    </select>
+  </label>
+</header>
+<div id="status">Write or open a program, then press <b>Assemble &amp; Load</b>.</div>
+
+<main>
+  <section class="panel" id="colEditor">
+    <h2>Code <span id="dirty">(changed since last assemble)</span>
+      <span class="right"><span style="font-size:11px;color:var(--muted)">click a line number for a breakpoint</span></span></h2>
+    <div id="editorWrap">
+      <div id="gutter"><div id="gutterInner"></div></div>
+      <div id="editorArea">
+        <div id="lineBar"></div>
+        <textarea id="src" spellcheck="false" wrap="off" aria-label="LC-3 assembly code"></textarea>
+      </div>
+    </div>
+    <div id="msgs"></div>
+  </section>
+
+  <section class="panel" id="colMem">
+    <h2>Memory
+      <span class="right">
+        <input type="text" id="goto" placeholder="x3000 or LABEL" size="12" aria-label="Go to address or label">
+        <button id="bGoto">Go</button>
+        <button id="bGoPC" title="Scroll to the PC">PC</button>
+        <label class="small"><input type="checkbox" id="follow" checked> follow PC</label>
+      </span>
+    </h2>
+    <div class="memhead"><span></span><span>Address</span><span>Label</span><span>Binary</span><span>Hex</span><span>Instruction / data</span></div>
+    <div id="memView"><div id="memSpacer"></div></div>
+  </section>
+
+  <div class="col" id="colRight">
+    <section class="panel" style="flex:none">
+      <h2>Registers <span class="right" style="font-size:11px;color:var(--muted)">click a value to change it</span></h2>
+      <div id="regs"></div>
+      <div id="counter"></div>
+    </section>
+    <section class="panel" style="flex:1">
+      <h2>Console <span class="right"><button id="bClear" title="Clear the console text">Clear</button></span></h2>
+      <div id="console" tabindex="0" aria-label="Console. Click and type to send keys to the LC-3."></div>
+      <div id="conHint">Click the console and type to send keys to the LC-3.</div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <details>
+    <summary>About this simulator and credits</summary>
+    <p>A browser LC-3 simulator for teaching, with step back, a scrollable memory view, and .asm download. The LC-3 is described by Yale N. Patt and Sanjay J. Patel in <i>Introduction to Computing Systems: From Bits &amp; Gates to C/C++ &amp; Beyond</i>.</p>
+    <p>Inspired by <a href="https://github.com/chiragsakhuja/lc3tools" target="_blank" rel="noopener">LC3Tools</a> by Chirag Sakhuja and others, and by Steven S. Lumetta's original lc3tools. This page is a separate program written from scratch. It does not contain code from either project. The small built-in operating system (the TRAP routines GETC, OUT, PUTS, IN, PUTSP, and HALT) is also original. You can see it in memory starting at x0200.</p>
+    <p>The TRAP setting: “R7 ← PC” is the older LC-3. TRAP saves the return address in R7 and the routine returns with RET. There is no access control. “Supervisor stack” is the 3rd-edition LC-3, which LC3Tools also uses. TRAP saves the PSR and PC on the supervisor stack and the routine returns with RTI. In this setting, user programs that touch x0000–x2FFF or xFE00–xFFFF cause an access violation, and RTI in user mode or opcode 1101 also causes an exception. The OS prints a message and halts.</p>
+    <p>Notes: Following the 3rd edition, LEA does not set the condition codes. Memory-mapped I/O: KBSR xFE00, KBDR xFE02, DSR xFE04, DDR xFE06, MCR xFFFE. HALT stops the clock by clearing bit 15 of the MCR. Keyboard interrupts are not simulated.</p>
+  </details>
+</footer>
+
+<script>
+// CORE-BEGIN  (assembler + machine; no DOM; tested headless)
+var LC3 = (function () {
+  'use strict';
+  var OPS = ['ADD','AND','NOT','LD','LDI','LDR','LEA','ST','STI','STR','JMP','RET','JSR','JSRR','RTI','TRAP'];
+  var TRAPS = { GETC: 0x20, OUT: 0x21, PUTC: 0x21, PUTS: 0x22, IN: 0x23, PUTSP: 0x24, HALT: 0x25 };
+  var TRAP_NAMES = { 0x20: 'GETC', 0x21: 'OUT', 0x22: 'PUTS', 0x23: 'IN', 0x24: 'PUTSP', 0x25: 'HALT' };
+  var PSEUDO = ['.ORIG','.END','.FILL','.BLKW','.STRINGZ'];
+  var KBSR = 0xFE00, KBDR = 0xFE02, DSR = 0xFE04, DDR = 0xFE06, MCR = 0xFFFE;
+
+  function hex4(v) { return 'x' + ((v & 0xFFFF) >>> 0).toString(16).toUpperCase().padStart(4, '0'); }
+  function sext(v, bits) { var m = 1 << (bits - 1); v &= (1 << bits) - 1; return (v ^ m) - m; }
+  function signed(v) { v &= 0xFFFF; return v >= 0x8000 ? v - 0x10000 : v; }
+  function isBr(t) { return /^BR(N?Z?P?)$/.test(t); }
+  function isMnemonic(t) { return OPS.indexOf(t) >= 0 || isBr(t) || TRAPS.hasOwnProperty(t) || t === 'NOP'; }
+  function isPseudo(t) { return PSEUDO.indexOf(t) >= 0; }
+
+  function parseNum(s) {
+    var m;
+    if ((m = /^#(-?\d+)$/.exec(s))) return parseInt(m[1], 10);
+    if ((m = /^#?(-?)0?[xX]([0-9a-fA-F]+)$/.exec(s))) return (m[1] ? -1 : 1) * parseInt(m[2], 16);
+    if ((m = /^[xX]-([0-9a-fA-F]+)$/.exec(s))) return -parseInt(m[1], 16);
+    if ((m = /^#?(-?)[bB]([01]+)$/.exec(s))) return (m[1] ? -1 : 1) * parseInt(m[2], 2);
+    if ((m = /^(-?\d+)$/.exec(s))) return parseInt(m[1], 10);
+    return null;
+  }
+
+  function tokenize(line) {
+    var toks = [], i = 0, n = line.length;
+    while (i < n) {
+      var c = line[i];
+      if (c === ';') break;
+      if (c === ' ' || c === '\t' || c === ',' || c === '\r') { i++; continue; }
+      if (c === '"') {
+        var s = '', closed = false; i++;
+        while (i < n) {
+          var d = line[i];
+          if (d === '\\' && i + 1 < n) {
+            var e = line[i + 1], map = { n: '\n', t: '\t', r: '\r', '0': '\0', '\\': '\\', '"': '"', e: '\x1b' };
+            s += map.hasOwnProperty(e) ? map[e] : e; i += 2; continue;
+          }
+          if (d === '"') { closed = true; i++; break; }
+          s += d; i++;
+        }
+        if (!closed) return { error: 'This string is missing its closing quote (").' };
+        toks.push({ text: s, str: true }); continue;
+      }
+      var j = i;
+      while (j < n && ' \t,;"\r'.indexOf(line[j]) < 0) j++;
+      toks.push({ text: line.slice(i, j) }); i = j;
+    }
+    return { tokens: toks };
+  }
+
+  var FORMS = {
+    ADD: 'ADD DR, SR1, SR2  or  ADD DR, SR1, #imm5', AND: 'AND DR, SR1, SR2  or  AND DR, SR1, #imm5',
+    NOT: 'NOT DR, SR', LD: 'LD DR, LABEL', LDI: 'LDI DR, LABEL', LEA: 'LEA DR, LABEL',
+    ST: 'ST SR, LABEL', STI: 'STI SR, LABEL', LDR: 'LDR DR, BaseR, #offset6', STR: 'STR SR, BaseR, #offset6',
+    JMP: 'JMP BaseR', JSRR: 'JSRR BaseR', JSR: 'JSR LABEL', TRAP: 'TRAP x25', BR: 'BRnzp LABEL'
+  };
+
+  function assemble(src) {
+    var lines = src.split('\n');
+    var errors = [], warnings = [];
+    var symbols = {};      // UPPER -> {name, addr, line}
+    var stmts = [], blocks = [];
+    var pc = 0, inBlock = false, sawEnd = false;
+
+    function err(L, msg) { errors.push({ line: L, msg: msg }); }
+
+    for (var ln = 0; ln < lines.length; ln++) {
+      var L = ln + 1;
+      var r = tokenize(lines[ln]);
+      if (r.error) { err(L, r.error); continue; }
+      var t = r.tokens;
+      if (!t.length) continue;
+      if (!inBlock && sawEnd) {
+        // code after .END (and before another .ORIG) is ignored, like other LC-3 assemblers
+        var f0 = t[0].str ? '' : t[0].text.toUpperCase();
+        if (f0 !== '.ORIG') { warnings.push({ line: L, msg: 'This line is after .END, so it is ignored.' }); continue; }
+      }
+      var label = null;
+      if (!t[0].str) {
+        var fu = t[0].text.toUpperCase();
+        if (!isMnemonic(fu) && !isPseudo(fu)) { label = t[0].text.replace(/:$/, ''); t = t.slice(1); }
+      }
+      if (label !== null) {
+        var LU = label.toUpperCase();
+        if (t.length && !t[0].str && /^R[0-7]$/i.test(t[0].text)) { err(L, '"' + label + '" is not an LC-3 instruction.'); continue; }
+        if (t.length && !t[0].str && !isMnemonic(t[0].text.toUpperCase()) && !isPseudo(t[0].text.toUpperCase())) {
+          err(L, '"' + t[0].text + '" is not an LC-3 instruction (after the label "' + label + '").'); continue;
+        }
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(label) || parseNum(label) !== null) {
+          if (label[0] === '.') err(L, '"' + label + '" is not a known directive. The directives are .ORIG, .FILL, .BLKW, .STRINGZ, .END.');
+          else err(L, '"' + label + '" is not an LC-3 instruction or a valid label.');
+          continue;
+        }
+        if (/^R[0-7]$/i.test(label)) { err(L, '"' + label + '" is a register name and cannot be a label.'); continue; }
+      }
+      if (!t.length) {
+        if (!inBlock) { err(L, 'This label is outside of a .ORIG ... .END block.'); continue; }
+        if (symbols[LU]) { err(L, 'The label "' + label + '" is already used on line ' + symbols[LU].line + '.'); continue; }
+        symbols[LU] = { name: label, addr: pc, line: L, alone: true };
+        continue;
+      }
+      if (t[0].str) { err(L, 'A string can only follow .STRINGZ.'); continue; }
+      var OP = t[0].text.toUpperCase(), args = t.slice(1);
+
+      if (OP === '.ORIG') {
+        if (inBlock) { err(L, 'Found .ORIG before the .END of the previous block.'); continue; }
+        if (label !== null) { err(L, 'A label cannot go on a .ORIG line.'); }
+        var ov = args[0] && !args[0].str ? parseNum(args[0].text) : null;
+        if (ov === null || ov < 0 || ov > 0xFFFF) { err(L, '.ORIG needs a starting address, like .ORIG x3000'); ov = 0x3000; }
+        else if (/^-?\d+$/.test(args[0].text)) warnings.push({ line: L, msg: 'Read ".ORIG ' + args[0].text + '" as decimal, which is address ' + hex4(ov) + '. For hex, write .ORIG x' + args[0].text + '.' });
+        pc = ov; inBlock = true;
+        blocks.push({ orig: ov, line: L, size: 0 });
+        continue;
+      }
+      if (OP === '.END') {
+        if (!inBlock) { err(L, 'Found .END without a .ORIG before it.'); continue; }
+        inBlock = false; sawEnd = true; continue;
+      }
+      if (!inBlock) { err(L, 'This line is outside of a .ORIG ... .END block. Did you forget .ORIG x3000?'); continue; }
+      if (label !== null) {
+        if (symbols[LU]) { err(L, 'The label "' + label + '" is already used on line ' + symbols[LU].line + '.'); }
+        else symbols[LU] = { name: label, addr: pc, line: L };
+      }
+      var size = 1;
+      if (OP === '.BLKW') {
+        var bn = args[0] && !args[0].str ? parseNum(args[0].text) : null;
+        if (bn === null || bn < 1) { err(L, '.BLKW needs a positive number of words, like .BLKW #5'); bn = 1; }
+        size = bn;
+      } else if (OP === '.STRINGZ') {
+        if (!args[0] || !args[0].str) { err(L, '.STRINGZ needs a string in quotes, like .STRINGZ "Hello"'); size = 1; }
+        else if (args.length > 1) { err(L, 'Only one string can follow .STRINGZ, but this line has more after the closing quote. To put a quote mark inside a string, write it as \\" (for example .STRINGZ "say \\"hi\\"").'); size = args[0].text.length + 1; }
+        else size = args[0].text.length + 1;
+      }
+      stmts.push({ line: L, op: OP, args: args, addr: pc, size: size });
+      blocks[blocks.length - 1].size += size;
+      pc += size;
+      if (pc > 0x10000) { err(L, 'The program runs past the end of memory (xFFFF).'); pc &= 0xFFFF; }
+    }
+    if (inBlock) warnings.push({ line: blocks[blocks.length - 1].line, msg: 'This .ORIG block has no .END. Add .END after the last line.' });
+
+    // ---- pass 2
+    var image = [];       // [addr, value]
+    var lineOf = {}, addrOfLine = {}, dataAddr = {};
+    var used = {};
+    function lookup(tok) { var u = tok.text.toUpperCase(), s = symbols[u]; if (s) used[u] = true; return s ? s.addr : null; }
+
+    stmts.forEach(function (st) {
+      var L = st.line, a = st.args, OP = st.op;
+      function fail(msg) { throw { msg: msg }; }
+      function need(k) {
+        if (a.length !== k) {
+          var f = FORMS[isBr(OP) ? 'BR' : OP] || OP;
+          fail(OP + ' needs ' + k + ' operand' + (k === 1 ? '' : 's') + ' (' + f + '), but found ' + a.length + '.');
+        }
+      }
+      function reg(i) {
+        var tk = a[i];
+        var m = tk && !tk.str ? /^[Rr]([0-7])$/.exec(tk.text) : null;
+        if (!m) fail('Expected a register (R0 to R7) but found "' + (tk ? tk.text : '') + '".');
+        return +m[1];
+      }
+      function num(i, bits, isSigned, what) {
+        var tk = a[i];
+        var v = tk && !tk.str ? parseNum(tk.text) : null;
+        if (v === null) {
+          if (tk && !tk.str && lookup(tk) !== null) fail(what + ' must be a number, not a label ("' + tk.text + '").');
+          fail('Expected a number for ' + what + ' but found "' + (tk ? tk.text : '') + '".');
+        }
+        if (tk && /^-?\d+$/.test(tk.text)) warnings.push({ line: L, msg: 'Read "' + tk.text + '" as decimal. Write #' + tk.text + ' to make that clear.' });
+        var lo = isSigned ? -(1 << (bits - 1)) : 0, hi = isSigned ? (1 << (bits - 1)) - 1 : (1 << bits) - 1;
+        if (v < lo || v > hi) fail('The number ' + tk.text + ' does not fit in ' + what + ' (' + bits + ' bits: ' + lo + ' to ' + hi + ').');
+        return v & ((1 << bits) - 1);
+      }
+      function off(i, bits) {
+        var tk = a[i];
+        if (!tk || tk.str) fail(OP + ' is missing its label or offset.');
+        var v = parseNum(tk.text), viaLabel = false;
+        if (v === null) {
+          var addr = lookup(tk);
+          if (addr === null) fail('The label "' + tk.text + '" is not defined.');
+          v = addr - (st.addr + 1); viaLabel = true;
+        }
+        var lo = -(1 << (bits - 1)), hi = (1 << (bits - 1)) - 1;
+        if (v < lo || v > hi) {
+          if (viaLabel) fail('The label "' + tk.text + '" is too far away for ' + OP + ' (offset ' + v + '; ' + OP + ' can reach ' + lo + ' to ' + hi + ').');
+          fail('The offset ' + v + ' does not fit in ' + bits + ' bits (' + lo + ' to ' + hi + ').');
+        }
+        return v & ((1 << bits) - 1);
+      }
+      function emit(v, isData) {
+        var ad = (st.addr + image.length - st._start) & 0xFFFF;
+        image.push([ad, v & 0xFFFF]);
+        lineOf[ad] = L; if (isData) dataAddr[ad] = true;
+      }
+      st._start = image.length;
+      try {
+        var w;
+        if (OP === '.FILL') {
+          need(1);
+          var tk = a[0]; if (tk.str) fail('.FILL needs a number or a label, not a string.');
+          var v = parseNum(tk.text);
+          if (v === null) { v = lookup(tk); if (v === null) fail('The label "' + tk.text + '" is not defined.'); }
+          else if (v < -32768 || v > 0xFFFF) fail('The value ' + tk.text + ' does not fit in 16 bits.');
+          emit(v, true);
+        } else if (OP === '.BLKW') {
+          for (var k = 0; k < st.size; k++) emit(0, true);
+        } else if (OP === '.STRINGZ') {
+          if (a[0] && a[0].str) { for (var c = 0; c < a[0].text.length; c++) emit(a[0].text.charCodeAt(c) & 0xFF, true); }
+          emit(0, true);
+        } else if (OP === 'ADD' || OP === 'AND') {
+          need(3);
+          w = (OP === 'ADD' ? 0x1000 : 0x5000) | (reg(0) << 9) | (reg(1) << 6);
+          if (!a[2].str && /^[Rr][0-7]$/.test(a[2].text)) w |= reg(2);
+          else w |= 0x20 | num(2, 5, true, 'imm5');
+          emit(w);
+        } else if (OP === 'NOT') { need(2); emit(0x903F | (reg(0) << 9) | (reg(1) << 6)); }
+        else if (isBr(OP)) {
+          need(1);
+          var f = OP.slice(2), nzp = (f.indexOf('N') >= 0 ? 4 : 0) | (f.indexOf('Z') >= 0 ? 2 : 0) | (f.indexOf('P') >= 0 ? 1 : 0);
+          if (!nzp) nzp = 7;
+          emit((nzp << 9) | off(0, 9));
+        }
+        else if (OP === 'JMP') { need(1); emit(0xC000 | (reg(0) << 6)); }
+        else if (OP === 'RET') { need(0); emit(0xC1C0); }
+        else if (OP === 'JSR') { need(1); emit(0x4800 | off(0, 11)); }
+        else if (OP === 'JSRR') { need(1); emit(0x4000 | (reg(0) << 6)); }
+        else if (OP === 'RTI') { need(0); emit(0x8000); }
+        else if (OP === 'NOP') { need(0); emit(0x0000); }
+        else if (OP === 'TRAP') { need(1); emit(0xF000 | num(0, 8, false, 'trapvect8')); }
+        else if (TRAPS.hasOwnProperty(OP)) { need(0); emit(0xF000 | TRAPS[OP]); }
+        else if (OP === 'LD' || OP === 'LDI' || OP === 'LEA' || OP === 'ST' || OP === 'STI') {
+          need(2);
+          var opc = { LD: 2, LDI: 10, LEA: 14, ST: 3, STI: 11 }[OP];
+          emit((opc << 12) | (reg(0) << 9) | off(1, 9));
+        }
+        else if (OP === 'LDR' || OP === 'STR') {
+          need(3);
+          emit(((OP === 'LDR' ? 6 : 7) << 12) | (reg(0) << 9) | (reg(1) << 6) | num(2, 6, true, 'offset6'));
+        }
+        else fail('Unknown instruction ' + OP);
+        if (!(L in addrOfLine)) addrOfLine[L] = st.addr;
+      } catch (e) {
+        if (e && e.msg) {
+          errors.push({ line: L, msg: e.msg });
+          // keep addresses lined up even when a line has an error
+          while (image.length - st._start < st.size) image.push([(st.addr + image.length - st._start) & 0xFFFF, 0]);
+        } else throw e;
+      }
+    });
+
+    // A label alone on a line that is never used and is one letter away from an instruction
+    // name is probably a misspelled instruction (HLT, PUT, ADDD, ...).
+    var NAMES = OPS.concat(Object.keys(TRAPS), ['NOP', 'BR', 'BRN', 'BRZ', 'BRP', 'BRNZ', 'BRNP', 'BRZP', 'BRNZP']);
+    function near(a, b) {     // edit distance <= 1
+      if (Math.abs(a.length - b.length) > 1) return false;
+      var i = 0, j = 0, d = 0;
+      while (i < a.length && j < b.length) {
+        if (a[i] === b[j]) { i++; j++; continue; }
+        if (++d > 1) return false;
+        if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+      }
+      return d + (a.length - i) + (b.length - j) <= 1;
+    }
+    Object.keys(symbols).forEach(function (k) {
+      var sy = symbols[k];
+      if (!sy.alone || used[k] || !/^[A-Z]{2,6}$/.test(k)) return;
+      var hit = NAMES.filter(function (n) { return near(k, n); })[0];
+      if (hit) warnings.push({ line: sy.line, msg: '"' + sy.name + '" is read as a label, not an instruction. Did you mean ' + hit + '?' });
+    });
+    errors.sort(function (x, y) { return x.line - y.line; });
+    warnings.sort(function (x, y) { return x.line - y.line; });
+    var symByAddr = {};
+    Object.keys(symbols).forEach(function (k) { var s = symbols[k]; if (!(s.addr in symByAddr)) symByAddr[s.addr] = s.name; });
+    if (!blocks.length && !errors.length) errors.push({ line: 1, msg: 'There is no .ORIG line, so there is nothing to load. Start with .ORIG x3000' });
+    return {
+      ok: errors.length === 0, errors: errors, warnings: warnings,
+      image: image, symbols: symbols, symByAddr: symByAddr,
+      lineOf: lineOf, addrOfLine: addrOfLine, dataAddr: dataAddr,
+      start: blocks.length ? blocks[0].orig : 0x3000, blocks: blocks
+    };
+  }
+
+  // ---------------- built-in operating system (original code) ----------------
+  function osSource(mode) {
+    var RET = mode === 'new' ? 'RTI' : 'RET';
+    var tbl = ['.ORIG x0000'];
+    for (var i = 0; i < 256; i++) {
+      var name = { 0x20: 'OS_GETC', 0x21: 'OS_OUT', 0x22: 'OS_PUTS', 0x23: 'OS_IN', 0x24: 'OS_PUTSP', 0x25: 'OS_HALT' }[i];
+      tbl.push('.FILL ' + (name || 'OS_BADTRAP'));
+    }
+    var exc = { 0: 'OS_EXPRIV', 1: 'OS_EXILL', 2: 'OS_EXACV' };
+    for (var v = 0; v < 256; v++) tbl.push('.FILL ' + (exc[v] || 'OS_BADINT'));   // interrupt vector table x0100-x01FF
+    tbl.push('.END');
+    var os = [
+      '.ORIG x0200',
+      '; GETC (TRAP x20): wait for a key, put its ASCII code in R0 (no echo)',
+      'OS_GETC     LDI R0, OS_KBSR_P',
+      '            BRzp OS_GETC',
+      '            LDI R0, OS_KBDR_P',
+      '            ' + RET,
+      '; OUT (TRAP x21): print the character in R0',
+      'OS_OUT      ST R1, OS_SAVE1',
+      'OS_OUT_W    LDI R1, OS_DSR_P',
+      '            BRzp OS_OUT_W',
+      '            STI R0, OS_DDR_P',
+      '            LD R1, OS_SAVE1',
+      '            ' + RET,
+      '; PUTS (TRAP x22): print the string that starts at the address in R0',
+      'OS_PUTS     ST R0, OS_SAVE0',
+      '            ST R1, OS_SAVE1',
+      '            ST R2, OS_SAVE2',
+      '            ADD R1, R0, #0',
+      'OS_PUTS_L   LDR R0, R1, #0',
+      '            BRz OS_PUTS_D',
+      'OS_PUTS_W   LDI R2, OS_DSR_P',
+      '            BRzp OS_PUTS_W',
+      '            STI R0, OS_DDR_P',
+      '            ADD R1, R1, #1',
+      '            BRnzp OS_PUTS_L',
+      'OS_PUTS_D   LD R0, OS_SAVE0',
+      '            LD R1, OS_SAVE1',
+      '            LD R2, OS_SAVE2',
+      '            ' + RET,
+      '; IN (TRAP x23): print a prompt, read a key into R0, echo it, then a newline',
+      'OS_IN       ST R1, OS_SAVE1',
+      '            ST R2, OS_SAVE2',
+      '            LEA R1, OS_PROMPT',
+      'OS_IN_P     LDR R0, R1, #0',
+      '            BRz OS_IN_K',
+      'OS_IN_W1    LDI R2, OS_DSR_P',
+      '            BRzp OS_IN_W1',
+      '            STI R0, OS_DDR_P',
+      '            ADD R1, R1, #1',
+      '            BRnzp OS_IN_P',
+      'OS_IN_K     LDI R0, OS_KBSR_P',
+      '            BRzp OS_IN_K',
+      '            LDI R0, OS_KBDR_P',
+      'OS_IN_W2    LDI R2, OS_DSR_P',
+      '            BRzp OS_IN_W2',
+      '            STI R0, OS_DDR_P',
+      '            LD R1, OS_NEWLN',
+      'OS_IN_W3    LDI R2, OS_DSR_P',
+      '            BRzp OS_IN_W3',
+      '            STI R1, OS_DDR_P',
+      '            LD R1, OS_SAVE1',
+      '            LD R2, OS_SAVE2',
+      '            ' + RET,
+      '; PUTSP (TRAP x24): print a string packed two characters per word',
+      'OS_PUTSP    ST R0, OS_SAVE0',
+      '            ST R1, OS_SAVE1',
+      '            ST R2, OS_SAVE2',
+      '            ST R3, OS_SAVE3',
+      '            ST R4, OS_SAVE4',
+      '            ST R5, OS_SAVE5',
+      '            ADD R1, R0, #0',
+      'OS_SP_L     LDR R3, R1, #0',
+      '            LD R2, OS_LOW8',
+      '            AND R0, R3, R2',
+      '            BRz OS_SP_D',
+      'OS_SP_W1    LDI R2, OS_DSR_P',
+      '            BRzp OS_SP_W1',
+      '            STI R0, OS_DDR_P',
+      '            AND R0, R0, #0',
+      '            ADD R2, R0, #1',
+      '            LD R4, OS_BIT8',
+      'OS_SP_S     AND R5, R3, R4',
+      '            BRz OS_SP_N',
+      '            ADD R0, R0, R2',
+      'OS_SP_N     ADD R2, R2, R2',
+      '            ADD R4, R4, R4',
+      '            BRnp OS_SP_S',
+      '            ADD R0, R0, #0',
+      '            BRz OS_SP_D',
+      'OS_SP_W2    LDI R2, OS_DSR_P',
+      '            BRzp OS_SP_W2',
+      '            STI R0, OS_DDR_P',
+      '            ADD R1, R1, #1',
+      '            BRnzp OS_SP_L',
+      'OS_SP_D     LD R0, OS_SAVE0',
+      '            LD R1, OS_SAVE1',
+      '            LD R2, OS_SAVE2',
+      '            LD R3, OS_SAVE3',
+      '            LD R4, OS_SAVE4',
+      '            LD R5, OS_SAVE5',
+      '            ' + RET,
+      '; HALT (TRAP x25): print a message, then stop the clock',
+      'OS_HALT     ST R0, OS_SAVE0',
+      '            ST R1, OS_SAVE1',
+      '            ST R2, OS_SAVE2',
+      '            LEA R1, OS_HALTMSG',
+      'OS_H_L      LDR R0, R1, #0',
+      '            BRz OS_H_STOP',
+      'OS_H_W      LDI R2, OS_DSR_P',
+      '            BRzp OS_H_W',
+      '            STI R0, OS_DDR_P',
+      '            ADD R1, R1, #1',
+      '            BRnzp OS_H_L',
+      'OS_H_STOP   LD R2, OS_SAVE2',
+      '            LDI R0, OS_MCR_P',
+      '            LD R1, OS_MASK',
+      '            AND R0, R0, R1      ; clear bit 15 of the MCR (the clock enable bit)',
+      '            STI R0, OS_MCR_P    ; the clock stops here',
+      '            LD R1, OS_SAVE1     ; (never reached)',
+      '            LD R0, OS_SAVE0',
+      '            ' + RET,
+      '; any other TRAP vector comes here: print a message, then HALT',
+      'OS_BADTRAP  LEA R0, OS_BADMSG',
+      '            PUTS',
+      '            HALT',
+      '; exceptions (supervisor-stack setting): print a message, then HALT',
+      'OS_EXPRIV   LEA R0, OS_PRIVMSG',
+      '            PUTS',
+      '            HALT',
+      'OS_EXILL    LEA R0, OS_ILLMSG',
+      '            PUTS',
+      '            HALT',
+      'OS_EXACV    LEA R0, OS_ACVMSG',
+      '            PUTS',
+      '            HALT',
+      'OS_BADINT   RTI',
+      'OS_KBSR_P   .FILL xFE00',
+      'OS_KBDR_P   .FILL xFE02',
+      'OS_DSR_P    .FILL xFE04',
+      'OS_DDR_P    .FILL xFE06',
+      'OS_MCR_P    .FILL xFFFE',
+      'OS_MASK     .FILL x7FFF',
+      'OS_LOW8     .FILL x00FF',
+      'OS_BIT8     .FILL x0100',
+      'OS_NEWLN    .FILL x000A',
+      'OS_SAVE0    .BLKW 1',
+      'OS_SAVE1    .BLKW 1',
+      'OS_SAVE2    .BLKW 1',
+      'OS_SAVE3    .BLKW 1',
+      'OS_SAVE4    .BLKW 1',
+      'OS_SAVE5    .BLKW 1',
+      'OS_PROMPT   .STRINGZ "\\nInput a character> "',
+      'OS_HALTMSG  .STRINGZ "\\n\\n--- Halting the LC-3 ---\\n\\n"',
+      'OS_BADMSG   .STRINGZ "\\n\\n--- Undefined trap executed ---\\n\\n"',
+      'OS_PRIVMSG  .STRINGZ "\\n\\n--- Privilege violation ---\\n\\n"',
+      'OS_ILLMSG   .STRINGZ "\\n\\n--- Illegal opcode ---\\n\\n"',
+      'OS_ACVMSG   .STRINGZ "\\n\\n--- Access violation ---\\n\\n"',
+      '.END'
+    ];
+    return tbl.join('\n') + '\n' + os.join('\n') + '\n';
+  }
+  var osCache = {};
+  function osImage(mode) {
+    if (!osCache[mode]) {
+      var r = assemble(osSource(mode));
+      if (!r.ok) throw new Error('OS failed to assemble: ' + JSON.stringify(r.errors));
+      osCache[mode] = r;
+    }
+    return osCache[mode];
+  }
+
+  // ---------------- disassembler ----------------
+  function disasm(w, addr, symAt) {
+    var op = w >> 12, dr = (w >> 9) & 7, sr1 = (w >> 6) & 7;
+    function tgt(o) { var t = (addr + 1 + o) & 0xFFFF; var l = symAt ? symAt(t) : null; return l || hex4(t); }
+    switch (op) {
+      case 1: case 5:
+        var nm = op === 1 ? 'ADD' : 'AND';
+        return (w & 0x20) ? nm + ' R' + dr + ', R' + sr1 + ', #' + sext(w, 5) : nm + ' R' + dr + ', R' + sr1 + ', R' + (w & 7);
+      case 9: return 'NOT R' + dr + ', R' + sr1;
+      case 0:
+        var nzp = (w >> 9) & 7;
+        if (!nzp) return 'NOP';
+        return 'BR' + (nzp & 4 ? 'n' : '') + (nzp & 2 ? 'z' : '') + (nzp & 1 ? 'p' : '') + ' ' + tgt(sext(w, 9));
+      case 12: return sr1 === 7 ? 'RET' : 'JMP R' + sr1;
+      case 4: return (w & 0x800) ? 'JSR ' + tgt(sext(w, 11)) : 'JSRR R' + sr1;
+      case 2: case 10: case 14: case 3: case 11:
+        return { 2: 'LD', 10: 'LDI', 14: 'LEA', 3: 'ST', 11: 'STI' }[op] + ' R' + dr + ', ' + tgt(sext(w, 9));
+      case 6: case 7: return (op === 6 ? 'LDR' : 'STR') + ' R' + dr + ', R' + sr1 + ', #' + sext(w, 6);
+      case 8: return 'RTI';
+      case 13: return '(reserved opcode)';
+      case 15:
+        var v = w & 0xFF;
+        return TRAP_NAMES[v] && !(w & 0x0F00) ? TRAP_NAMES[v] : 'TRAP x' + v.toString(16).toUpperCase().padStart(2, '0');
+    }
+  }
+
+  // bits that the ISA fixes (3rd-edition strict decoding, as in LC3Tools)
+  function fixedBitsOK(w) {
+    switch (w >> 12) {
+      case 1: case 5: return (w & 0x20) || (w & 0x18) === 0;
+      case 9: return (w & 0x3F) === 0x3F;
+      case 12: return (w & 0x0E3F) === 0;
+      case 4: return (w & 0x800) || (w & 0x063F) === 0;
+      case 8: return (w & 0x0FFF) === 0;
+      case 15: return (w & 0x0F00) === 0;
+      case 13: return false;
+    }
+    return true;
+  }
+
+  // ---------------- machine ----------------
+  var HISTORY_LIMIT = 200000;
+  function Machine() {
+    this.mem = new Uint16Array(65536);
+    this.R = new Uint16Array(8);
+    this.trapMode = 'new';
+    this.breakpoints = {};
+    this.prog = null;
+    this.reset();
+  }
+  Machine.prototype.reset = function () {
+    this.mem.fill(0);
+    var os = osImage(this.trapMode), self = this;
+    os.image.forEach(function (p) { self.mem[p[0]] = p[1]; });
+    if (this.prog) this.prog.image.forEach(function (p) { self.mem[p[0]] = p[1]; });
+    this.R.fill(0);
+    this.PC = this.prog ? this.prog.start : 0x3000;
+    this.IR = 0; this.PSR = 0x8002; this.MCR = 0x8000; this.lastExc = null; this.excSeen = null; this.depth = 0;
+    this.SSP = 0x3000; this.USP = 0;
+    // Like LC3Tools: a program that starts outside x3000-xFDFF starts in supervisor mode,
+    // with R6 = x3000 (the supervisor stack).
+    if (this.trapMode === 'new' && (this.PC < 0x3000 || this.PC > 0xFDFF)) { this.PSR = 0x0002; this.R[6] = 0x3000; }
+    this.output = ''; this.input = [];
+    this.history = []; this.steps = 0;
+    this.error = null; this.kbWait = false; this.cur = null;
+  };
+  Machine.prototype.load = function (prog) { this.prog = prog; this.reset(); };
+  Machine.prototype.setTrapMode = function (m) { this.trapMode = m; this.reset(); };
+  Machine.prototype.halted = function () { return !(this.MCR & 0x8000); };
+  Machine.prototype.symAt = function (a) {
+    if (this.prog && this.prog.symByAddr[a] !== undefined) return this.prog.symByAddr[a];
+    var o = osImage(this.trapMode).symByAddr[a];
+    return o === undefined ? null : o;
+  };
+  Machine.prototype.isOsSym = function (a) {
+    return !(this.prog && this.prog.symByAddr[a] !== undefined) && osImage(this.trapMode).symByAddr[a] !== undefined;
+  };
+  Machine.prototype.acv = function (a) {
+    // 3rd-edition access control: user programs may not touch x0000-x2FFF or xFE00-xFFFF
+    if (this.trapMode === 'new' && (this.PSR & 0x8000) && (a < 0x3000 || a >= 0xFE00)) throw { exc: 2, addr: a };
+  };
+  Machine.prototype.read = function (a) {
+    a &= 0xFFFF;
+    this.acv(a);
+    if (a >= 0xFE00) {
+      if (a === KBSR) { if (!this.input.length) this.kbWait = true; return this.input.length ? 0x8000 : 0; }
+      if (a === KBDR) { if (this.input.length) { var c = this.input.shift(); if (this.cur) this.cur.inp.push(c); return c; } return 0; }
+      if (a === DSR) return 0x8000;
+      if (a === DDR) return 0;
+      if (a === MCR) return this.MCR;
+    }
+    return this.mem[a];
+  };
+  Machine.prototype.write = function (a, v) {
+    a &= 0xFFFF; v &= 0xFFFF;
+    this.acv(a);
+    if (a === DDR) { this.output += String.fromCharCode(v & 0xFF); return; }
+    if (a === MCR) { this.MCR = v; return; }
+    if (a === KBSR || a === KBDR || a === DSR) return;
+    if (this.cur) this.cur.mem.push(a, this.mem[a]);
+    this.mem[a] = v;
+  };
+  Machine.prototype.setCC = function (v) {
+    v &= 0xFFFF;
+    this.PSR = (this.PSR & ~7) | (v === 0 ? 2 : (v & 0x8000 ? 4 : 1));
+  };
+  Machine.prototype.step = function () {
+    if (this.halted()) return false;
+    var snap = { PC: this.PC, IR: this.IR, PSR: this.PSR, SSP: this.SSP, USP: this.USP, MCR: this.MCR,
+                 R: Array.prototype.slice.call(this.R), mem: [], out: this.output.length, inp: [], depth: this.depth };
+    var w0 = this.mem[this.PC], op0 = w0 >> 12;
+    this.cur = snap;
+    this.lastExc = null;
+    try { this.exec(); }
+    catch (e) {
+      if (e && e.exc !== undefined && this.trapMode === 'new') {
+        // undo the partial instruction, then enter the OS exception handler (saves the faulting PC)
+        this.restore(snap); snap.mem = [];
+        this.IR = w0;
+        this.cur = snap;
+        this.lastExc = this.excSeen = { type: e.exc, pc: snap.PC, addr: e.addr, msg: e.lc3 || null, word: w0 };
+        this.enterSystem(0x0100 + e.exc, snap.PC);
+      } else if (e && (e.lc3 || e.exc !== undefined)) {
+        this.restore(snap); this.error = e.lc3 || 'exception'; this.cur = null; return false;
+      } else throw e;
+    }
+    this.cur = null;
+    // how many subroutines/TRAPs/exceptions we are inside (for Step Out)
+    if (this.lastExc || op0 === 4 || op0 === 15) this.depth++;
+    else if (((op0 === 12 && ((w0 >> 6) & 7) === 7) || op0 === 8) && this.depth > 0) this.depth--;
+    this.history.push(snap);
+    if (this.history.length > HISTORY_LIMIT * 1.1) this.history.splice(0, this.history.length - HISTORY_LIMIT);
+    this.steps++;
+    return true;
+  };
+  Machine.prototype.enterSystem = function (vecAddr, savedPC) {
+    var R = this.R, oldPSR = this.PSR;
+    if (this.PSR & 0x8000) { this.USP = R[6]; R[6] = this.SSP; }
+    this.PSR &= 0x7FFF;
+    R[6] = (R[6] - 1) & 0xFFFF; this.write(R[6], oldPSR);
+    R[6] = (R[6] - 1) & 0xFFFF; this.write(R[6], savedPC);
+    this.PC = this.read(vecAddr);
+  };
+  Machine.prototype.exec = function () {
+    var R = this.R;
+    var pcAddr = this.PC;
+    var w = this.read(this.PC);
+    this.IR = w;
+    this.PC = (this.PC + 1) & 0xFFFF;
+    var op = w >> 12, dr = (w >> 9) & 7, sr1 = (w >> 6) & 7;
+    if (this.trapMode === 'new' && !fixedBitsOK(w))
+      throw { exc: 1, lc3: 'Illegal instruction ' + hex4(w) + ' at ' + hex4(pcAddr) + ' (some bits that must be 0 or 1 are wrong).' };
+    switch (op) {
+      case 1: case 5: {
+        var b = (w & 0x20) ? sext(w, 5) & 0xFFFF : R[w & 7];
+        R[dr] = op === 1 ? (R[sr1] + b) & 0xFFFF : (R[sr1] & b);
+        this.setCC(R[dr]); break;
+      }
+      case 9: R[dr] = ~R[sr1] & 0xFFFF; this.setCC(R[dr]); break;
+      case 0: if (((w >> 9) & 7) & this.PSR) this.PC = (this.PC + sext(w, 9)) & 0xFFFF; break;
+      case 12: this.PC = R[sr1]; break;
+      case 4: {
+        var t = this.PC;
+        this.PC = (w & 0x800) ? (this.PC + sext(w, 11)) & 0xFFFF : R[sr1];
+        R[7] = t; break;
+      }
+      case 2: R[dr] = this.read(this.PC + sext(w, 9)); this.setCC(R[dr]); break;
+      case 10: R[dr] = this.read(this.read(this.PC + sext(w, 9))); this.setCC(R[dr]); break;
+      case 6: R[dr] = this.read(R[sr1] + sext(w, 6)); this.setCC(R[dr]); break;
+      case 14: R[dr] = (this.PC + sext(w, 9)) & 0xFFFF; break;   // 3rd edition: LEA does not set CC
+      case 3: this.write(this.PC + sext(w, 9), R[dr]); break;
+      case 11: this.write(this.read(this.PC + sext(w, 9)), R[dr]); break;
+      case 7: this.write(R[sr1] + sext(w, 6), R[dr]); break;
+      case 15: {
+        var vec = w & 0xFF;
+        if (this.trapMode === 'old') { R[7] = this.PC; this.PC = this.read(vec); }
+        else this.enterSystem(vec, this.PC);
+        break;
+      }
+      case 8: {
+        if (this.PSR & 0x8000) throw { exc: 0, lc3: 'RTI was run in user mode at ' + hex4(pcAddr) + ' (privilege mode violation). RTI only works inside the operating system.' };
+        this.PC = this.read(R[6]); R[6] = (R[6] + 1) & 0xFFFF;
+        this.PSR = this.read(R[6]); R[6] = (R[6] + 1) & 0xFFFF;
+        if (this.PSR & 0x8000) { this.SSP = R[6]; R[6] = this.USP; }
+        break;
+      }
+      case 13: throw { exc: 1, lc3: 'Illegal opcode 1101 at ' + hex4(pcAddr) + ' (this opcode is reserved).' };
+    }
+  };
+  Machine.prototype.restore = function (s) {
+    this.PC = s.PC; this.IR = s.IR; this.depth = s.depth; this.PSR = s.PSR; this.SSP = s.SSP; this.USP = s.USP; this.MCR = s.MCR;
+    for (var i = 0; i < 8; i++) this.R[i] = s.R[i];
+    for (var j = s.mem.length - 2; j >= 0; j -= 2) this.mem[s.mem[j]] = s.mem[j + 1];
+    this.output = this.output.slice(0, s.out);
+    for (var k = s.inp.length - 1; k >= 0; k--) this.input.unshift(s.inp[k]);
+  };
+  Machine.prototype.stepBack = function () {
+    if (!this.history.length) return false;
+    this.restore(this.history.pop());
+    this.steps--; this.error = null; this.excSeen = null;
+    return true;
+  };
+  // run up to max instructions. opts: {skipFirstBreak, until, stepOut, depth}
+  // returns 'halt' | 'break' | 'until' | 'out' | 'error' | 'input' | 'more'
+  Machine.prototype.run = function (max, opts) {
+    opts = opts || {};
+    for (var i = 0; i < max; i++) {
+      if (this.halted()) return 'halt';
+      if (opts.until !== undefined && opts.until !== null && this.PC === opts.until &&
+          (opts.untilDepth === undefined || this.depth === opts.untilDepth)) return 'until';
+      if (this.breakpoints[this.PC] && !(i === 0 && opts.skipFirstBreak)) return 'break';
+      this.kbWait = false;
+      var d = 0;
+      if (opts.stepOut) {
+        var w = this.mem[this.PC], op = w >> 12;
+        if (op === 4 || op === 15) d = 1;
+        else if ((op === 12 && ((w >> 6) & 7) === 7) || op === 8) d = -1;
+      }
+      if (!this.step()) return this.error ? 'error' : 'halt';
+      if (opts.stepOut) { if (this.lastExc) d = 1; opts.depth = (opts.depth || 0) + d; if (opts.depth < 0) return 'out'; }
+      if (this.kbWait) return 'input';
+    }
+    return this.halted() ? 'halt' : 'more';
+  };
+
+  return { assemble: assemble, Machine: Machine, disasm: disasm, hex4: hex4, signed: signed, sext: sext, osSource: osSource, TRAPS: TRAPS };
+})();
+// CORE-END
+</script>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var M = new LC3.Machine();
+  var prog = null;          // last successful assembly
+  var lastSrc = null;       // source text of that assembly
+  var running = false, waitingInput = false, runOpts = null, firstChunk = false, runLabel = 'Running…';
+  var ROW = 22;
+  var src = $('src');
+
+  var SAMPLE = [
+    '; LC-3 example: add the numbers 1 through 5',
+    '; Assemble & Load, then Step In (or Run) and watch R1 and R2.',
+    '',
+    '        .ORIG x3000',
+    '        AND R1, R1, #0      ; R1 = sum, starts at 0',
+    '        LD  R2, COUNT       ; R2 = 5',
+    'LOOP    ADD R1, R1, R2      ; sum = sum + R2',
+    '        ADD R2, R2, #-1     ; R2 = R2 - 1',
+    '        BRp LOOP            ; repeat while R2 > 0',
+    '        ST  R1, SUM         ; save the answer in memory',
+    '        LEA R0, MSG',
+    '        PUTS                ; print a message',
+    '        HALT',
+    'COUNT   .FILL #5',
+    'SUM     .BLKW 1',
+    'MSG     .STRINGZ "Done! The sum is in R1."',
+    '        .END',
+    ''
+  ].join('\n');
+
+  // ---------- storage (best effort) ----------
+  function store(k, v) { try { localStorage.setItem('lc3sim.' + k, v); } catch (e) {} }
+  function load(k) { try { return localStorage.getItem('lc3sim.' + k); } catch (e) { return null; } }
+  src.value = load('src') || SAMPLE;
+  var fnSaved = load('fname'); if (fnSaved) $('fname').value = fnSaved;
+  // code sent over from the C compiler page
+  var imported = load('import');
+  if (imported) {
+    src.value = imported; store('src', imported);
+    var iname = load('importName'); if (iname) { $('fname').value = iname; store('fname', iname); }
+    try { localStorage.removeItem('lc3sim.import'); localStorage.removeItem('lc3sim.importName'); } catch (e) {}
+  }
+  var tmSaved = load('trap'); if (tmSaved === 'old' || tmSaved === 'new') { $('trapMode').value = tmSaved; M.trapMode = tmSaved; M.reset(); }
+
+  // ---------- status ----------
+  function status(html, kind) { var s = $('status'); s.innerHTML = html; s.className = kind || ''; }
+  var hex4 = LC3.hex4;
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---------- editor gutter ----------
+  var errLines = {};
+  function lineCount() { return src.value.split('\n').length; }
+  function renderGutter() {
+    var n = lineCount(), html = [];
+    var pcLine = prog && !isDirty() ? prog.lineOf[M.PC] : null;
+    for (var i = 1; i <= n; i++) {
+      var cls = [];
+      var ad = prog && !isDirty() ? prog.addrOfLine[i] : undefined;
+      if (ad !== undefined) { cls.push('has-addr'); if (M.breakpoints[ad]) cls.push('bp'); }
+      if (errLines[i]) cls.push('errline');
+      if (pcLine === i) cls.push('pcline');
+      html.push('<div data-l="' + i + '" class="' + cls.join(' ') + '">' + i + '</div>');
+    }
+    $('gutterInner').innerHTML = html.join('');
+    syncScroll();
+    var bar = $('lineBar');
+    if (pcLine) { bar.style.display = 'block'; bar.style.top = (6 + (pcLine - 1) * 20 - src.scrollTop) + 'px'; bar.dataset.line = pcLine; }
+    else bar.style.display = 'none';
+  }
+  function syncScroll() {
+    $('gutterInner').style.transform = 'translateY(' + (-src.scrollTop) + 'px)';
+    var bar = $('lineBar');
+    if (bar.dataset.line) bar.style.top = (6 + (bar.dataset.line - 1) * 20 - src.scrollTop) + 'px';
+  }
+  src.addEventListener('scroll', syncScroll);
+  var saveTimer = null;
+  src.addEventListener('input', function () {
+    clearTimeout(saveTimer); saveTimer = setTimeout(function () { store('src', src.value); }, 400);
+    $('dirty').style.display = isDirty() ? 'inline' : 'none';
+    renderGutter();
+  });
+  src.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      var s = src.selectionStart, en = src.selectionEnd;
+      src.setRangeText('    ', s, en, 'end');
+      src.dispatchEvent(new Event('input'));
+    }
+  });
+  function isDirty() { return prog !== null && src.value !== lastSrc; }
+  $('gutterInner').addEventListener('click', function (e) {
+    var d = e.target.closest('div[data-l]'); if (!d) return;
+    var L = +d.dataset.l;
+    if (prog && !isDirty() && prog.addrOfLine[L] !== undefined) { toggleBP(prog.addrOfLine[L]); }
+    else if (prog && isDirty()) status('Assemble again before setting breakpoints from the code.', 'warn');
+    else if (!prog) status('Assemble first, then click a line number to set a breakpoint.', 'warn');
+    else goToLine(L);
+  });
+  function goToLine(L) {
+    var lines = src.value.split('\n'), pos = 0;
+    for (var i = 0; i < L - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+    src.focus(); src.setSelectionRange(pos, pos + (lines[L - 1] || '').length);
+    var top = (L - 1) * 20 - src.clientHeight / 2; src.scrollTop = Math.max(0, top);
+  }
+
+  // ---------- assemble ----------
+  function doAssemble() {
+    stopRun();
+    var r = LC3.assemble(src.value);
+    errLines = {};
+    var html = [];
+    r.errors.forEach(function (e) { errLines[e.line] = true; html.push('<div class="e" data-l="' + e.line + '">Line ' + e.line + ': ' + esc(e.msg) + '</div>'); });
+    r.warnings.forEach(function (e) { html.push('<div class="w" data-l="' + e.line + '">Line ' + e.line + ' (warning): ' + esc(e.msg) + '</div>'); });
+    if (!r.ok) {
+      $('msgs').innerHTML = html.join('');
+      status('Found ' + r.errors.length + ' error' + (r.errors.length === 1 ? '' : 's') + '. Nothing was loaded. Click an error to go to its line.', 'err');
+      renderGutter();
+      return false;
+    }
+    var words = r.image.length;
+    html.unshift('<div class="ok">Assembled with no errors: ' + words + ' word' + (words === 1 ? '' : 's') + ' loaded starting at ' + hex4(r.start) + '.</div>');
+    $('msgs').innerHTML = html.join('');
+    // keep breakpoints only on addresses that still hold code
+    var keep = {}; Object.keys(M.breakpoints).forEach(function (a) { if (r.lineOf[a] !== undefined || +a < 0x3000) keep[a] = true; });
+    M.breakpoints = keep;
+    prog = r; lastSrc = src.value;
+    M.load(r);
+    $('console').innerHTML = '<span class="cursor"></span>';
+    $('dirty').style.display = 'none';
+    status('Loaded. PC = ' + hex4(M.PC) + '. Press <b>Step In</b> to do one instruction, or <b>Run</b>.');
+    renderAll(true);
+    return true;
+  }
+  $('msgs').addEventListener('click', function (e) { var d = e.target.closest('div[data-l]'); if (d) goToLine(+d.dataset.l); });
+  $('bAsm').onclick = doAssemble;
+
+  function needProgram() {
+    if (!prog) { status('Press <b>Assemble &amp; Load</b> first.', 'warn'); return false; }
+    return true;
+  }
+  function haltedMsg() { status('The LC-3 is halted. Press <b>Reset</b> to run again, or <b>Step Back</b> to undo.', 'warn'); }
+
+  // ---------- run control ----------
+  function setButtons() {
+    $('bRun').disabled = running || waitingInput;
+    $('bPause').disabled = !(running || waitingInput);
+    $('bStep').disabled = $('bOver').disabled = $('bOut').disabled = $('bBack').disabled = running || waitingInput;
+  }
+  function startRun(opts, label) {
+    if (!needProgram()) return;
+    if (M.halted()) { haltedMsg(); return; }
+    running = true; runOpts = opts; firstChunk = true; waitingInput = false; runLabel = label || 'Running…';
+    M.excSeen = null;
+    status(runLabel);
+    setButtons(); tick();
+  }
+  var lastRender = 0;
+  function tick() {
+    if (!running) return;
+    runOpts.skipFirstBreak = firstChunk;
+    var reason = M.run(25000, runOpts);
+    firstChunk = false;
+    if (reason === 'more') {
+      var now = Date.now();
+      if (now - lastRender > 120) { lastRender = now; renderAll(false); status(runLabel + ' ' + M.steps.toLocaleString() + ' instructions so far. Press <b>Pause</b> to stop.'); }
+      setTimeout(tick, 0); return;
+    }
+    if (reason === 'input') {
+      running = false; waitingInput = true;
+      $('conHint').className = 'waiting'; $('conHint').textContent = 'Waiting for a key. Click here and type.';
+      status('The program is waiting for keyboard input. Click the console and type a key.', 'warn');
+      $('console').focus();
+      setButtons(); renderAll(true); return;
+    }
+    running = false;
+    finishMessage(reason);
+    setButtons(); renderAll(true);
+  }
+  function finishMessage(reason) {
+    if (reason === 'halt') status('Halted after ' + M.steps.toLocaleString() + ' instructions.');
+    else if (reason === 'break') status('Stopped at the breakpoint at ' + hex4(M.PC) + '.');
+    else if (reason === 'until') status('Stepped over. PC = ' + hex4(M.PC) + '.');
+    else if (reason === 'out') status('Stepped out. PC = ' + hex4(M.PC) + '.');
+    else if (reason === 'error') status('Stopped: ' + esc(M.error), 'err');
+    if (M.excSeen) excMessage();
+  }
+  function excMessage() {
+    var e = M.excSeen;
+    var what = e.type === 2 ? 'Access violation: the instruction at ' + hex4(e.pc) + ' tried to use address ' + hex4(e.addr) +
+      '. User programs cannot use x0000–x2FFF (the operating system) or xFE00–xFFFF (device registers).'
+      : e.type === 1 ? (e.msg || 'Illegal instruction at ' + hex4(e.pc) + '.') +
+        (e.word === 0xFFFF || e.word === 0 ? ' (Did the program run past its last instruction? Check that it ends with HALT.)' : '')
+      : 'Privilege violation: RTI at ' + hex4(e.pc) + ' was run in user mode.';
+    status(esc(what) + (M.halted() ? ' The operating system printed a message and halted.'
+      : ' The LC-3 is now in the operating system\'s exception handler, which will print a message and halt.'), 'err');
+  }
+  function stopRun() {
+    running = false; waitingInput = false; runOpts = null;
+    $('conHint').className = ''; $('conHint').textContent = 'Click the console and type to send keys to the LC-3.';
+    setButtons();
+  }
+  $('bRun').onclick = function () { startRun({}, 'Running…'); };
+  $('bPause').onclick = function () {
+    var was = running || waitingInput;
+    stopRun();
+    if (was) { status('Paused at PC = ' + hex4(M.PC) + ' after ' + M.steps.toLocaleString() + ' instructions.'); renderAll(true); }
+  };
+  function doStep() {
+    if (!needProgram()) return;
+    if (M.halted()) { haltedMsg(); return; }
+    M.kbWait = false; M.excSeen = null;
+    var ok = M.step();
+    if (!ok && M.error) status('Stopped: ' + esc(M.error), 'err');
+    else if (M.excSeen) excMessage();
+    else if (M.halted()) status('Halted after ' + M.steps.toLocaleString() + ' instructions.');
+    else if (M.kbWait) status('The program checked the keyboard and no key was ready. Click the console and type a key, then keep stepping.', 'warn');
+    else status('Did ' + esc(lastInstrText()) + '. PC = ' + hex4(M.PC) + '.');
+    renderAll(true);
+  }
+  function lastInstrText() {
+    var h = M.history[M.history.length - 1];
+    return h ? LC3.disasm(M.IR, h.PC, M.symAt.bind(M)) : '';
+  }
+  $('bStep').onclick = doStep;
+  $('bOver').onclick = function () {
+    if (!needProgram()) return;
+    if (M.halted()) { haltedMsg(); return; }
+    var w = M.mem[M.PC], op = w >> 12;
+    if (op === 15 || op === 4) startRun({ until: (M.PC + 1) & 0xFFFF, untilDepth: M.depth }, 'Stepping over…');
+    else doStep();
+  };
+  $('bOut').onclick = function () {
+    if (!needProgram()) return;
+    if (M.halted()) { haltedMsg(); return; }
+    if (M.depth === 0) { status('Step Out finishes a subroutine or TRAP, but the program is not inside one right now. Use Step In or Step Over.', 'warn'); return; }
+    startRun({ stepOut: true, depth: 0 }, 'Stepping out…');
+  };
+  $('bBack').onclick = function () {
+    if (!needProgram()) return;
+    if (M.stepBack()) { status('Undid one instruction. PC = ' + hex4(M.PC) + '.'); }
+    else status('Nothing to undo. This is the start of the program' + (M.steps > 0 ? ' history (the oldest steps were dropped)' : '') + '.', 'warn');
+    renderAll(true);
+  };
+  $('bReset').onclick = function () {
+    if (!needProgram()) return;
+    stopRun();
+    if (isDirty()) { status('Reset. Note: the code changed since the last assemble. Press <b>Assemble &amp; Load</b> to use the new code.', 'warn'); }
+    else status('Reset. PC = ' + hex4(prog.start) + '.');
+    M.reset();
+    $('console').innerHTML = '<span class="cursor"></span>';
+    renderAll(true);
+  };
+  $('trapMode').onchange = function () {
+    stopRun();
+    M.setTrapMode(this.value); store('trap', this.value);
+    $('console').innerHTML = '<span class="cursor"></span>';
+    status('TRAP setting changed' + (prog ? ', so the program was reloaded and reset.' : '.'));
+    renderAll(true);
+  };
+
+  // ---------- registers ----------
+  function buildRegs() {
+    var rows = [];
+    for (var i = 0; i < 8; i++) rows.push(['R' + i, 'r' + i]);
+    rows.push(['PC', 'pc'], ['IR', 'ir'], ['PSR', 'psr']);
+    var h = [];
+    rows.forEach(function (r) {
+      h.push('<span class="rn">' + r[0] + '</span><span id="c_' + r[1] + '"><input id="in_' + r[1] + '" data-r="' + r[1] + '" aria-label="' + r[0] + '" title="Type x12 (hex), #18 or 18 (decimal), or b10010 (binary)"></span><span class="dec" id="d_' + r[1] + '"></span>');
+    });
+    h.push('<span class="rn">CC</span><span id="cc"><span id="ccN">N</span><span id="ccZ">Z</span><span id="ccP">P</span></span><span class="dec" id="d_mode"></span>');
+    $('regs').innerHTML = h.join('');
+    Array.prototype.forEach.call($('regs').querySelectorAll('input'), function (inp) {
+      inp.addEventListener('focus', function () { inp.select(); });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = ''; inp.blur(); renderRegs(); } });
+      inp.addEventListener('change', function () { commitReg(inp); });
+    });
+  }
+  // bareHex: plain digits like 3000 mean hex (Go to, and the memory hex column).
+  // Otherwise plain digits are decimal (registers). #, x and b always work.
+  function parseValue(s, bareHex) {
+    s = s.trim();
+    var m;
+    if (bareHex && /^[0-9a-fA-F]{1,4}$/.test(s) && /\d/.test(s)) return parseInt(s, 16);
+    if ((m = /^#?(-?\d+)$/.exec(s))) return +m[1];
+    if ((m = /^(-?)(?:0x|x|X)([0-9a-fA-F]{1,4})$/.exec(s))) return (m[1] ? -1 : 1) * parseInt(m[2], 16);
+    if ((m = /^(?:b|0b)([01]{1,16})$/.exec(s))) return parseInt(m[1], 2);
+    return null;
+  }
+  function commitReg(inp) {
+    var v = parseValue(inp.value), k = inp.dataset.r;
+    if (v === null || v < -32768 || v > 0xFFFF) { status('Type a value like x3000, #-5, or b0101.', 'warn'); renderRegs(); return; }
+    v &= 0xFFFF;
+    if (k[0] === 'r') M.R[+k.slice(1)] = v;
+    else if (k === 'pc') M.PC = v;
+    else if (k === 'ir') M.IR = v;
+    else if (k === 'psr') M.PSR = v;
+    status(inp.getAttribute('aria-label') + ' set to ' + hex4(v) + '.');
+    renderAll(k === 'pc');
+  }
+  function renderRegs() {
+    var h = M.history[M.history.length - 1];
+    function set(k, v, prev, extra) {
+      var inp = $('in_' + k);
+      if (document.activeElement !== inp) inp.value = hex4(v);
+      $('d_' + k).textContent = extra !== undefined ? extra : '#' + LC3.signed(v);
+      var ch = prev !== undefined && prev !== v;
+      $('c_' + k).className = ch ? 'chg' : '';
+      $('d_' + k).className = 'dec' + (ch ? ' chg' : '');
+    }
+    for (var i = 0; i < 8; i++) set('r' + i, M.R[i], h ? h.R[i] : undefined);
+    set('pc', M.PC, undefined, M.symAt(M.PC) || '');
+    set('ir', M.IR, undefined, M.steps ? LC3.disasm(M.IR, h ? h.PC : M.PC, M.symAt.bind(M)) : '');
+    set('psr', M.PSR, undefined, (M.PSR & 0x8000) ? 'user mode' : 'supervisor mode');
+    $('ccN').className = M.PSR & 4 ? 'on' : ''; $('ccZ').className = M.PSR & 2 ? 'on' : ''; $('ccP').className = M.PSR & 1 ? 'on' : '';
+    $('d_mode').textContent = M.halted() ? 'halted (MCR bit 15 = 0)' : '';
+    $('counter').textContent = 'Instructions run: ' + M.steps.toLocaleString() + (M.history.length ? '  ·  Step Back available' : '');
+  }
+
+  // ---------- memory view ----------
+  var mv = $('memView'), sp = $('memSpacer');
+  sp.style.height = (65536 * ROW) + 'px';
+  var editing = null;
+  function bin16(v) { var b = v.toString(2).padStart(16, '0'); return b.slice(0, 4) + ' ' + b.slice(4, 8) + ' ' + b.slice(8, 12) + ' ' + b.slice(12); }
+  function dataText(v) {
+    var s = '.FILL #' + LC3.signed(v);
+    if (v >= 32 && v < 127) s += "  '" + String.fromCharCode(v) + "'";
+    else if (v === 10) s += "  '\\n'";
+    else if (v === 0) s += '';
+    return s;
+  }
+  function renderMem() {
+    if (editing !== null) return;
+    var top = mv.scrollTop, h = mv.clientHeight;
+    var first = Math.max(0, Math.floor(top / ROW) - 4), last = Math.min(65535, Math.ceil((top + h) / ROW) + 4);
+    var hist = M.history[M.history.length - 1], changed = {};
+    if (hist) for (var j = 0; j < hist.mem.length; j += 2) changed[hist.mem[j]] = true;
+    var symAt = M.symAt.bind(M);
+    var out = [];
+    for (var a = first; a <= last; a++) {
+      var v = a >= 0xFE00 ? devPeek(a) : M.mem[a];
+      var cls = ['mrow'];
+      if (a === M.PC) cls.push('pc'); else if (changed[a]) cls.push('chg');
+      if (M.breakpoints[a]) cls.push('bp');
+      var inProg = prog && prog.lineOf[a] !== undefined;
+      if (v === 0 && !inProg) cls.push('zero');
+      var lab = symAt(a), osl = lab && M.isOsSym(a);
+      var isData = !!(prog && prog.dataAddr[a]);
+      var ins = isData ? dataText(v) : LC3.disasm(v, a, symAt);
+      if (a >= 0xFE00) { var dn = { 0xFE00: 'KBSR', 0xFE02: 'KBDR', 0xFE04: 'DSR', 0xFE06: 'DDR', 0xFFFE: 'MCR' }[a]; if (dn) { lab = dn; osl = true; ins = 'device register'; isData = true; } }
+      else if (!isData && osData(a)) { ins = dataText(v); isData = true; }
+      out.push('<div class="' + cls.join(' ') + '" style="top:' + (a * ROW) + 'px" data-a="' + a + '">' +
+        '<span class="bpc" title="breakpoint"></span><span class="addr">' + hex4(a) + '</span>' +
+        '<span class="lab' + (osl ? ' os' : '') + '">' + (lab ? esc(lab) : '') + '</span>' +
+        '<span class="bin">' + bin16(v) + '</span><span class="hex" title="double-click to change">' + hex4(v) + '</span>' +
+        '<span class="ins' + (isData ? ' data' : '') + '">' + esc(ins) + '</span></div>');
+    }
+    sp.innerHTML = out.join('');
+  }
+  function devPeek(a) {
+    if (a === 0xFE00) return M.input.length ? 0x8000 : 0;
+    if (a === 0xFE02) return M.input.length ? M.input[0] : 0;
+    if (a === 0xFE04) return 0x8000;
+    if (a === 0xFFFE) return M.MCR;
+    return M.mem[a];
+  }
+  var osDataSet = null, osDataMode = null;
+  function osData(a) {
+    if (osDataMode !== M.trapMode) {
+      osDataMode = M.trapMode;
+      osDataSet = LC3.assemble(LC3.osSource(M.trapMode)).dataAddr;
+    }
+    return !!osDataSet[a] && !(prog && prog.lineOf[a] !== undefined);
+  }
+  mv.addEventListener('scroll', function () { renderMem(); });
+  window.addEventListener('resize', function () { renderMem(); });
+  function scrollToAddr(a, center) {
+    var y = a * ROW, h = mv.clientHeight;
+    if (center || y < mv.scrollTop || y > mv.scrollTop + h - ROW) mv.scrollTop = Math.max(0, y - h / 3);
+    renderMem();
+  }
+  sp.addEventListener('click', function (e) {
+    var row = e.target.closest('.mrow'); if (!row) return;
+    if (e.target.classList.contains('bpc')) toggleBP(+row.dataset.a);
+  });
+  sp.addEventListener('dblclick', function (e) {
+    var cell = e.target.closest('.hex'); if (!cell) return;
+    var a = +cell.parentNode.dataset.a;
+    if (a >= 0xFE00) { status('Device registers cannot be edited here.', 'warn'); return; }
+    editing = a;
+    var inp = document.createElement('input'); inp.className = 'cellEdit'; inp.value = hex4(M.mem[a]);
+    cell.textContent = ''; cell.appendChild(inp); inp.focus(); inp.select();
+    function done(commit) {
+      if (editing === null) return;
+      if (commit) {
+        var v = parseValue(inp.value, true);
+        if (v === null || v < -32768 || v > 0xFFFF) status('Type a value like x1234 (or just 1234 for hex), #-5, or b0101.', 'warn');
+        else { M.mem[a] = v & 0xFFFF; status('Memory ' + hex4(a) + ' set to ' + hex4(v) + '.'); }
+      }
+      editing = null; renderAll(false);
+    }
+    inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') done(true); if (ev.key === 'Escape') done(false); });
+    inp.addEventListener('blur', function () { done(true); });
+  });
+  function toggleBP(a) {
+    if (M.breakpoints[a]) delete M.breakpoints[a]; else M.breakpoints[a] = true;
+    status((M.breakpoints[a] ? 'Breakpoint set at ' : 'Breakpoint removed at ') + hex4(a) + '.');
+    renderMem(); renderGutter();
+  }
+  function doGoto() {
+    var s = $('goto').value.trim(); if (!s) return;
+    var v = prog && prog.symbols[s.toUpperCase()] ? prog.symbols[s.toUpperCase()].addr : parseValue(s, true);
+    if (v === null && /^[xX][0-9a-fA-F]{1,4}$/.test(s)) v = parseInt(s.slice(1), 16);
+    if (v === null) {
+      var U = s.toUpperCase();
+      if (U === 'PC') v = M.PC;
+      else if (prog && prog.symbols[U]) v = prog.symbols[U].addr;
+      else {
+        var os = LC3.assemble(LC3.osSource(M.trapMode)).symbols[U];
+        if (os) v = os.addr;
+      }
+    }
+    if (v === null || v < 0 || v > 0xFFFF) { status('No address or label called "' + esc(s) + '".', 'warn'); return; }
+    $('follow').checked = false;
+    scrollToAddr(v & 0xFFFF, true);
+    flashRow(v & 0xFFFF);
+  }
+  function flashRow(a) {
+    var r = sp.querySelector('.mrow[data-a="' + a + '"]');
+    if (r) { r.style.outline = '2px solid var(--accent)'; setTimeout(function () { r.style.outline = ''; }, 1200); }
+  }
+  $('bGoto').onclick = doGoto;
+  $('goto').addEventListener('keydown', function (e) { if (e.key === 'Enter') doGoto(); });
+  $('bGoPC').onclick = function () { scrollToAddr(M.PC, true); };
+
+  // ---------- console ----------
+  var con = $('console');
+  function renderConsole() {
+    var want = M.output, MAXC = 100000;
+    if (con.dataset.len == want.length && con.dataset.sig === want.slice(-20)) return;
+    con.textContent = want.length > MAXC ? '[… ' + (want.length - MAXC).toLocaleString() + ' earlier characters not shown …]\n' + want.slice(-MAXC) : want;
+    var cur = document.createElement('span'); cur.className = 'cursor'; con.appendChild(cur);
+    con.dataset.len = want.length; con.dataset.sig = want.slice(-20);
+    con.scrollTop = con.scrollHeight;
+  }
+  con.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var code = null;
+    if (e.key === 'Enter') code = 10;
+    else if (e.key === 'Backspace') code = 8;
+    else if (e.key === 'Tab') code = 9;
+    else if (e.key === 'Escape') code = 27;
+    else if (e.key.length === 1) code = e.key.charCodeAt(0) & 0xFF;
+    if (code === null) return;
+    e.preventDefault();
+    M.input.push(code);
+    if (waitingInput) {
+      waitingInput = false; running = true; firstChunk = true;
+      $('conHint').className = ''; $('conHint').textContent = 'Click the console and type to send keys to the LC-3.';
+      status('Running…'); setButtons(); tick();
+    } else {
+      $('conHint').textContent = M.input.length + ' key' + (M.input.length === 1 ? '' : 's') + ' waiting to be read by the program.';
+      renderMem();
+    }
+  });
+  $('bClear').onclick = function () { M.output = ''; M.history.forEach(function (h) { h.out = 0; }); renderConsole(); };
+
+  // ---------- render ----------
+  function renderAll(follow) {
+    renderRegs();
+    if (follow && $('follow').checked) scrollToAddr(M.PC, false); else renderMem();
+    renderGutter();
+    if (follow) {             // keep the PC's source line in view in the editor
+      var pl = +$('lineBar').dataset.line, bar = $('lineBar');
+      if (bar.style.display !== 'none' && pl) {
+        var y = (pl - 1) * 20;
+        if (y < src.scrollTop || y + 26 > src.scrollTop + src.clientHeight) { src.scrollTop = Math.max(0, y - src.clientHeight / 3); syncScroll(); }
+      }
+    }
+    renderConsole();
+    setButtons();
+  }
+
+  // ---------- files ----------
+  $('bOpen').onclick = function () { $('fileIn').click(); };
+  $('fileIn').onchange = function () { var f = this.files[0]; if (f) readFile(f); this.value = ''; };
+  function readFile(f) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      stopRun();
+      src.value = String(rd.result).replace(/\r\n?/g, '\n');
+      $('fname').value = f.name; store('fname', f.name); store('src', src.value);
+      prog = null; lastSrc = null; errLines = {}; $('msgs').innerHTML = '';
+      status('Opened ' + esc(f.name) + '. Press <b>Assemble &amp; Load</b>.');
+      renderGutter();
+    };
+    rd.readAsText(f);
+  }
+  document.getElementById('editorWrap').addEventListener('dragover', function (e) { e.preventDefault(); });
+  document.getElementById('editorWrap').addEventListener('drop', function (e) {
+    e.preventDefault(); var f = e.dataTransfer.files[0]; if (f) readFile(f);
+  });
+  $('fname').addEventListener('change', function () { store('fname', this.value); });
+  $('bSave').onclick = function () {
+    var name = $('fname').value.trim() || 'program.asm';
+    if (!/\.[A-Za-z0-9]+$/.test(name)) name += '.asm';
+    var text = src.value.endsWith('\n') ? src.value : src.value + '\n';
+    var blob = new Blob([text], { type: 'text/plain' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    status('Downloaded ' + esc(name) + '.');
+  };
+
+  // ---------- keyboard shortcuts ----------
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); doAssemble(); return; }
+    if (e.key === 'F5') { e.preventDefault(); if (!$('bRun').disabled) $('bRun').click(); }
+    else if (e.key === 'F9') { e.preventDefault(); if (!$('bBack').disabled) $('bBack').click(); }
+    else if (e.key === 'F10') { e.preventDefault(); if (!$('bOver').disabled) $('bOver').click(); }
+    else if (e.key === 'F11' && e.shiftKey) { e.preventDefault(); if (!$('bOut').disabled) $('bOut').click(); }
+    else if (e.key === 'F11') { e.preventDefault(); if (!$('bStep').disabled) $('bStep').click(); }
+  });
+
+  buildRegs();
+  renderAll(false);
+  scrollToAddr(0x3000, true);
+  if (imported) { if (doAssemble()) status('Loaded the assembly from the C compiler. Press <b>Run</b>, or <b>Step In</b> to go one instruction at a time.'); }
+})();
+</script>
+</body>
+</html>
