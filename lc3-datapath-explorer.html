@@ -1,0 +1,1268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LC-3 Datapath Explorer</title>
+<style>
+  :root {
+    --addr: #7d28a0; --data: #1464d2; --ctl: #148240; --ink: #1a1a1a; --muted: #5a5a66;
+    --line: #d5d5de; --bg: #ffffff; --panel: #f6f4f8; --hl: #ffd84d; --hl-soft: #fff4c2; --tint: #cfe0ff;
+    --f-op: #c2410c; --f-dr: #148240; --f-sr: #1464d2; --f-sr2: #0b7f8c; --f-off: #c2187a; --f-flag: #a16207; --f-none: #8a8a96;
+    --mono: ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0; padding: 12px 16px 40px; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: .94rem; line-height: 1.4; }
+  .wrap { max-width: 1860px; margin: 0 auto; }
+  h1 { font-size: 1.3rem; margin: 0; }
+  .sub { color: var(--muted); margin: 0 0 10px; font-size: .93rem; }
+  button, select, input { font: inherit; }
+  .top { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 12px; background: var(--panel); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; }
+  .top label { display: block; font-weight: 600; font-size: .85rem; margin-bottom: 2px; }
+  #preset { width: 100%; padding: 4px 6px; border-radius: 6px; border: 1px solid #999; background: #fff; margin-bottom: 7px; }
+  #instr { width: 100%; padding: 5px 8px; border-radius: 6px; border: 2px solid var(--addr); font-family: var(--mono); font-size: 1rem; font-weight: 700; color: var(--addr); background: #fff; }
+  #instr.bad { border-color: #c81e1e; color: #c81e1e; }
+  .hint { color: var(--muted); font-size: .78rem; margin-top: 3px; }
+  .msg { min-height: 58px; }
+  .top.stale > div:last-child { opacity: .4; }
+  #err, .inlinemsg { color: #c81e1e; font-size: .82rem; font-weight: 600; margin-top: 3px; }
+  .inlinemsg:empty { display: none; }
+  [hidden] { display: none !important; }
+  .asmline { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-family: var(--mono); font-size: .98rem; margin-bottom: 3px; }
+  .asmline b { font-size: 1.08rem; }
+  .bitrow { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; max-width: 800px; }
+  .bitidx { text-align: center; font-size: .68rem; color: var(--muted); font-family: var(--mono); }
+  .bit { text-align: center; font-family: var(--mono); font-weight: 700; font-size: 1.1rem; padding: 2px 0; border-radius: 3px; color: #fff; }
+  .bit.used { outline: 3px solid var(--hl); outline-offset: 0; }
+  .fname { grid-row: 3; text-align: center; font-size: .74rem; font-weight: 700; border-top: 3px solid; margin-top: 2px; white-space: nowrap; overflow: hidden; }
+  .fields { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
+  .fchip { border: 1px solid var(--line); border-left: 5px solid; background: #fff; border-radius: 5px; padding: 1px 7px; font-size: .8rem; cursor: pointer; text-align: left; }
+  .fchip:hover, .fchip:focus { background: var(--hl-soft); }
+  .fchip.pinned { background: var(--hl); }
+  .fchip code { font-family: var(--mono); font-weight: 700; }
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 5px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .barrow { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  .barrow + .barrow { margin-top: 4px; }
+  #barAsm { font-family: var(--mono); font-weight: 700; font-size: .9rem; white-space: nowrap; }
+  #mini { display: grid; grid-template-columns: repeat(16, 14px); gap: 1px; }
+  .mbit { text-align: center; font-family: var(--mono); font-weight: 700; font-size: .72rem; line-height: 1.5; color: #fff; border-radius: 2px; cursor: default; }
+  .mbit.used { outline: 2px solid var(--hl); }
+  #barRtl { display: none; font-family: var(--mono); font-size: .84rem; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+  body.details #barRtl { display: block; }
+  .speed { font-size: .85rem; display: flex; align-items: center; gap: 4px; }
+  .speed select { padding: 2px; border-radius: 5px; border: 1px solid #888; background: #fff; }
+  #play { min-width: 92px; }
+  .phlbl { font-size: .8rem; color: var(--muted); margin-right: -8px; }
+  .btn { border: 1px solid #888; background: #fff; border-radius: 6px; padding: 4px 11px; cursor: pointer; }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 700; padding: 5px 20px; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .phases { display: flex; gap: 3px; flex-wrap: wrap; }
+  :focus-visible { outline: 3px solid #f0a020; outline-offset: 2px; }
+  .ph { font-size: .74rem; font-weight: 700; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--line); color: var(--ink); background: var(--panel); }
+  .ph.unused { color: #6b6b76; background: #fff; border-style: dashed; font-weight: 500; }
+  .ph.on { background: var(--hl); border-color: #b89100; }
+  .opt { font-size: .85rem; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .timeline { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+  .opts { margin-bottom: 7px; }
+  .opts .opt { margin-bottom: 2px; }
+  .opts .note { color: var(--muted); }
+  #jump { font-size: .82rem; margin-left: 24px; }
+  .done { background: var(--ctl); color: #fff; font-weight: 700; font-size: .78rem; padding: 1px 7px; border-radius: 4px; margin-left: 6px; }
+  .done.stopped { background: #c81e1e; }
+  .timeline .lbl { font-size: .8rem; color: var(--muted); margin-right: 4px; }
+  .tick { font-family: var(--mono); font-size: .8rem; min-width: 31px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: #fff; cursor: pointer; text-align: center; }
+  .tick.past { background: var(--tint); }
+  .tick.now { background: var(--hl); border-color: #b89100; font-weight: 700; }
+  .main { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 12px; align-items: start; }
+  .dp { min-width: 0; }
+  #dp { display: block; width: 100%; height: auto; max-height: max(540px, calc(100vh - var(--barh, 84px) - 14px)); margin: 0 auto; }
+  .legend { display: flex; flex-wrap: wrap; gap: 3px 16px; font-size: .78rem; color: var(--muted); margin-top: 3px; }
+  .legend i { display: inline-block; width: 22px; height: 4px; vertical-align: middle; margin-right: 4px; }
+  .legend i.box { height: 12px; width: 18px; border: 1px solid #555; }
+  .legend svg { width: 34px; height: 8px; vertical-align: middle; margin-right: 4px; }
+  .card { background: var(--panel); border-radius: 8px; padding: 9px 12px; margin-bottom: 9px; }
+  .card h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 4px; }
+  .statecard { min-height: 276px; }
+  .statehd { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+  #stnum { font-size: 1.5rem; font-weight: 800; font-family: var(--mono); }
+  #stcnt { color: var(--muted); font-size: .84rem; }
+  .rtl { font-family: var(--mono); font-size: .98rem; font-weight: 700; margin: 3px 0; }
+  .rtlv { font-family: var(--mono); font-size: .88rem; color: var(--ink); margin-bottom: 4px; overflow-wrap: anywhere; }
+  #say { font-size: .92rem; margin: 3px 0 0; }
+  #chg { min-height: 2.7em; }
+  .chg { font-family: var(--mono); font-size: .9rem; }
+  .chg .arrow { color: var(--muted); }
+  .chg b { background: var(--hl); padding: 0 3px; border-radius: 3px; }
+  .chg.none { font-family: inherit; color: var(--muted); font-size: .85rem; }
+  .regs { display: grid; grid-template-columns: repeat(4, auto 1fr); gap: 3px 5px; align-items: center; font-family: var(--mono); font-size: .84rem; }
+  .regs label { font-weight: 700; text-align: right; }
+  .regs input, .memt input { width: 100%; min-width: 0; font-family: var(--mono); font-size: .84rem; padding: 1px 3px; border: 1px solid #bbb; border-radius: 4px; background: #fff; }
+  .regs input[readonly], .memt input[readonly] { background: transparent; border-color: transparent; }
+  .regs input.chg-now, .memt tr.mar input { background: var(--hl); }
+  .ccs { margin-top: 5px; display: flex; gap: 12px; align-items: center; font-size: .85rem; flex-wrap: wrap; }
+  .memwrap { max-height: 205px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+  .memt { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: .82rem; }
+  .memt td { padding: 1px 6px; border-bottom: 1px solid #eee; }
+  .memt td.note { color: var(--muted); font-family: inherit; font-size: .74rem; }
+  .memadd { display: flex; gap: 5px; align-items: center; margin-top: 5px; font-size: .82rem; }
+  .memadd input { width: 78px; font-family: var(--mono); padding: 1px 4px; border: 1px solid #bbb; border-radius: 4px; }
+  .linkbtn { background: none; border: 0; color: var(--data); padding: 0; cursor: pointer; text-decoration: underline; font-size: .82rem; }
+  #detail { display: none; margin-top: 10px; scroll-margin-top: calc(var(--barh, 84px) + 8px); }
+  body.details #detail { display: block; }
+  .detgrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
+  #fsm { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  .sigt { border-collapse: collapse; width: 100%; font-size: .84rem; }
+  .sigt td { padding: 1px 6px; border-bottom: 1px solid var(--line); font-family: var(--mono); }
+  .sigt td:first-child { font-weight: 600; }
+  .sigt tr.off td { color: #6b6b76; }
+  .sigt tr.on td { color: var(--ctl); font-weight: 700; }
+  .foot { font-size: .8rem; color: var(--muted); margin-top: 6px; }
+  /* datapath drawing */
+  svg text { font-family: Helvetica, Arial, sans-serif; }
+  .w0 { fill: none; stroke: #33333c; stroke-width: 1.5; }
+  .wlit { fill: none; stroke-width: 4.5; stroke-linejoin: round; stroke-linecap: round; }
+  .wflow { fill: none; stroke: #fff; stroke-width: 1.6; stroke-dasharray: 5 9; animation: flow .8s linear infinite; }
+  .wflow.k-addr { stroke-dasharray: 10 4; stroke-width: 1.8; }
+  .wflow.k-data { stroke-dasharray: .1 13.9; stroke-width: 2.8; stroke-linecap: round; }
+  @keyframes flow { to { stroke-dashoffset: -14; } }
+  @media (prefers-reduced-motion: reduce) { .wflow { animation: none; } }
+  .comp { fill: #fff; stroke: #33333c; stroke-width: 1.5; }
+  .comp.active { fill: var(--tint); stroke-width: 2.2; }
+  .comp.loaded { fill: var(--hl); stroke-width: 3; stroke: #8a6d00; }
+  .ct { font-size: 14px; font-weight: 700; text-anchor: middle; fill: var(--ink); pointer-events: none; }
+  .cv { font-size: 13px; font-family: var(--mono) !important; font-weight: 700; text-anchor: middle; fill: var(--ink); pointer-events: none; }
+  .sl { font-size: 12.5px; fill: #4a4a55; }
+  .sl.on { fill: var(--ctl); font-weight: 700; }
+  .stub { fill: none; stroke: #55555f; stroke-width: 1.2; }
+  .stub.on { stroke: var(--ctl); stroke-width: 2.6; }
+  .tag text { font-family: var(--mono) !important; font-size: 12.5px; font-weight: 700; text-anchor: middle; fill: #fff; }
+  .rv { font-family: var(--mono) !important; font-size: 12.5px; fill: var(--ink); }
+  .rrow { fill: transparent; }
+  .blackbox { fill: #1a1a1f; stroke: #1a1a1f; cursor: pointer; outline: none; }
+  .blackbox:focus-visible { stroke: #f0a020; stroke-width: 5; }
+  .blackbox.active { stroke: var(--hl); stroke-width: 3; }
+  .bbt { fill: #fff; text-anchor: middle; font-weight: 700; pointer-events: none; }
+  .fn { fill: #fff; stroke: #55555f; stroke-width: 1.1; }
+  .fn.dim { fill: #f3f3f6; stroke: #c4c4cc; }
+  .fn.past { fill: var(--tint); stroke: var(--data); stroke-width: 2; }
+  .fn.now { fill: var(--hl); stroke: #8a6d00; stroke-width: 2.6; }
+  .fe { fill: none; stroke: #9a9aa5; stroke-width: 1.1; }
+  .fe.past { stroke: var(--data); stroke-width: 2.6; }
+  .ftx { font-size: 11.5px; text-anchor: middle; fill: var(--ink); pointer-events: none; }
+  .fid { font-size: 10.5px; font-weight: 800; text-anchor: middle; fill: var(--ink); pointer-events: none; }
+  .fop { font-size: 10px; font-weight: 700; text-anchor: middle; fill: var(--muted); }
+  @media (min-width: 1700px) {
+    html { font-size: 18px; }
+    .main { grid-template-columns: minmax(0, 1fr) clamp(430px, 25vw, 520px); }
+    .top { grid-template-columns: 400px minmax(0, 1fr); }
+  }
+  @media (max-width: 1100px) {
+    .main, .detgrid { grid-template-columns: minmax(0, 1fr); }
+    .statecard { min-height: 0; }
+    #barRtl { display: block; }
+  }
+  @media (max-width: 760px) {
+    .top { grid-template-columns: minmax(0, 1fr); }
+    .bit { font-size: .85rem; } .fname { font-size: .55rem; }
+    .phases, .phlbl, #barAsm, #mini, .speed { display: none; }
+    .dpscroll { overflow-x: auto; }
+    #dp { min-width: 760px; max-height: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>LC-3 Datapath Explorer</h1>
+  <p class="sub">Enter one instruction, then step through it one clock cycle at a time. Wires, states, and RTL (register transfer language) follow the LC-3 state machine.</p>
+
+  <div class="top" id="top">
+    <div>
+      <label for="preset">Example</label>
+      <select id="preset"></select>
+      <label for="instr">Or type an instruction</label>
+      <input id="instr" spellcheck="false" autocomplete="off" aria-describedby="err">
+      <div class="msg">
+        <div class="hint" id="hint">Assembly, hex, or binary: <code>ADD R3, R1, #5</code>, <code>x1665</code>, <code>0001 011 001 1 00101</code>. Use a number for offsets, not a label.</div>
+        <div id="err" role="alert"></div>
+      </div>
+    </div>
+    <div>
+      <div class="asmline"><b id="asm"></b><span id="hexv"></span><span id="ifmt" style="font-family:inherit;color:var(--muted);font-size:.85rem"></span></div>
+      <div class="bitrow" id="bits"></div>
+      <div class="fields" id="fields"></div>
+      <div class="hint">Point to a field, or click it, to see its wires on the datapath.</div>
+    </div>
+  </div>
+
+  <div class="bar" id="bar">
+    <div class="barrow">
+      <button class="btn" id="reset">Start again</button>
+      <button class="btn" id="back" aria-label="Previous clock cycle">&#9664; Back</button>
+      <button class="btn primary" id="step">Step &#9654;</button>
+      <button class="btn" id="play">Play</button>
+      <label class="speed">Speed
+        <select id="speed" autocomplete="off"><option value="4000">Slow</option><option value="2000" selected>Normal</option><option value="1000">Fast</option></select>
+      </label>
+      <span class="phlbl">Phase:</span>
+      <div class="phases" id="phases"></div>
+    </div>
+    <div class="barrow">
+      <span id="barAsm"></span>
+      <div id="mini" aria-hidden="true"></div>
+      <div class="timeline" id="timeline"></div>
+    </div>
+    <div id="barRtl"></div>
+  </div>
+
+  <div class="main">
+    <div class="dp">
+      <div class="dpscroll"><svg id="dp" viewBox="0 0 1040 895" role="img" aria-label="LC-3 data path"></svg></div>
+      <div class="legend">
+        <span><svg viewBox="0 0 34 8" aria-hidden="true"><path d="M0 4H34" stroke="#7d28a0" stroke-width="4.5"/><path d="M0 4H34" class="wflow k-addr" style="animation:none"/></svg>address (dashes)</span>
+        <span><svg viewBox="0 0 34 8" aria-hidden="true"><path d="M0 4H34" stroke="#1464d2" stroke-width="4.5"/><path d="M0 4H34" class="wflow k-data" style="animation:none"/></svg>data (dots)</span>
+        <span><i style="background:var(--f-off)"></i>instruction field (same color as its bits)</span>
+        <span><i class="box" style="background:var(--tint)"></i>in use this cycle</span>
+        <span><i class="box" style="background:var(--hl)"></i>loads a new value at the end of this cycle (drawn with the new value)</span>
+      </div>
+    </div>
+    <div>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="optDetail" autocomplete="off"> Control signals and FSM <span class="note">(below the datapath)</span></label>
+        <a id="jump" href="#detail" hidden>Go to the control signals and FSM</a>
+        <label class="opt"><input type="checkbox" id="optAcv" autocomplete="off"> Show ACV (access check) states</label>
+      </div>
+      <div class="card statecard" aria-live="polite">
+        <div class="statehd"><span id="stnum"></span><span id="stcnt"></span></div>
+        <div class="rtl" id="rtl"></div>
+        <div class="rtlv" id="rtlv"></div>
+        <p id="say"></p>
+      </div>
+      <div class="card">
+        <h2>Changed in this cycle</h2>
+        <div id="chg"></div>
+      </div>
+      <div class="card">
+        <h2>Registers</h2>
+        <div class="regs" id="regs"></div>
+        <div class="ccs" role="radiogroup" aria-labelledby="cclbl">
+          <span id="cclbl">Condition codes:</span>
+          <label><input type="radio" name="cc" value="N"> N</label>
+          <label><input type="radio" name="cc" value="Z"> Z</label>
+          <label><input type="radio" name="cc" value="P"> P</label>
+        </div>
+        <div class="hint">Changing a register, the condition codes, or memory restarts the instruction.</div>
+        <div class="inlinemsg" id="regmsg" role="status"></div>
+      </div>
+      <div class="card">
+        <h2>Memory</h2>
+        <div class="memwrap"><table class="memt" id="mem"></table></div>
+        <div class="memadd">
+          <label for="memnew">Add address</label>
+          <input id="memnew" placeholder="x4000" spellcheck="false">
+          <button class="btn" id="memaddb" style="padding:0 8px">Add</button>
+          <button class="linkbtn" id="restore">Restore example values</button>
+        </div>
+        <div class="inlinemsg" id="memmsg" role="status"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="detail">
+    <div class="detgrid">
+      <div class="card">
+        <h2>Inside the control box: the finite state machine</h2>
+        <svg id="fsm" viewBox="0 0 1100 532" role="img" aria-label="LC-3 finite state machine"></svg>
+        <p class="foot">State numbers follow Patt &amp; Patel Figure C.2. Each box is one state. Memory states wait until the memory is ready (R = 1); this applet treats memory as ready after one cycle. Interrupts are left out, so the [INT] check in state 18 is not shown. Chapter 4's "States 1 to 4" are this machine's states 18, 28, 30, and 32. &dagger; TRAP follows the older LC-3 used in our activity: R7 &lt;- PC, return with RET. States 28&dagger; and 30&dagger; use the older book's numbers and are different from fetch states 28 and 30. The newer LC-3 uses a supervisor stack instead.</p>
+        <p class="foot" id="fsmstop" hidden></p>
+      </div>
+      <div class="card">
+        <h2>Control signals in this state</h2>
+        <table class="sigt" id="sig"></table>
+        <p class="foot">Green means the signal is doing something this cycle. A dash means the value does not matter. MIO.EN also chooses the input to MDR: YES takes the value from memory, and NO takes the value from the bus. Table C.1 of the book gives only the names; the bit patterns in parentheses simply number those names in order.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="core">
+/* ===== LC-3 core: no DOM in this script ===== */
+const h = v => 'x' + (v & 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
+const sext = (v, n) => { v &= (1 << n) - 1; return (v & (1 << (n - 1))) ? (v - (1 << n)) & 0xFFFF : v; };
+const toSigned = v => (v & 0x8000) ? v - 0x10000 : v;
+const bin = (v, n) => (v >>> 0).toString(2).padStart(n, '0').slice(-n);
+const OP = { BR:0, ADD:1, LD:2, ST:3, JSR:4, AND:5, LDR:6, STR:7, RTI:8, NOT:9, LDI:10, STI:11, JMP:12, RES:13, LEA:14, TRAP:15 };
+const OPNAME = ['BR','ADD','LD','ST','JSR','AND','LDR','STR','RTI','NOT','LDI','STI','JMP','(reserved)','LEA','TRAP'];
+const TRAPS = { GETC:0x20, OUT:0x21, PUTS:0x22, IN:0x23, PUTSP:0x24, HALT:0x25 };
+const SIGNAMES = ['LD.MAR','LD.MDR','LD.IR','LD.BEN','LD.REG','LD.CC','LD.PC','GatePC','GateMDR','GateALU','GateMARMUX','PCMUX','DRMUX','SR1MUX','ADDR1MUX','ADDR2MUX','MARMUX','ALUK','MIO.EN','R.W'];
+const SEL_ENC = {
+  PCMUX: { 'PC+1':'00', BUS:'01', ADDER:'10' },
+  DRMUX: { 'IR[11:9]':'00', R7:'01' },
+  SR1MUX: { 'IR[11:9]':'00', 'IR[8:6]':'01' },
+  ADDR1MUX: { PC:'0', BaseR:'1' },
+  ADDR2MUX: { ZERO:'00', offset6:'01', PCoffset9:'10', PCoffset11:'11' },
+  MARMUX: { 'IR[7:0]':'0', ADDER:'1' },
+  ALUK: { ADD:'00', AND:'01', NOT:'10', PASSA:'11' },
+  'R.W': { RD:'0', WR:'1' },
+};
+const MEMRD = { 'LD.MDR':1, 'MIO.EN':1, 'R.W':'RD' };
+const OFF9PC = { 'LD.MAR':1, GateMARMUX:1, MARMUX:'ADDER', ADDR1MUX:'PC', ADDR2MUX:'PCoffset9' };
+const OFF6B = { 'LD.MAR':1, GateMARMUX:1, MARMUX:'ADDER', ADDR1MUX:'BaseR', ADDR2MUX:'offset6', SR1MUX:'IR[8:6]' };
+const dest = x => 'R' + ((x.ir >> 9) & 7);
+const memv = x => `MDR <- M[${h(x.b.MAR)}] = ${h(x.i.memData)}`;
+const addrv = (x, base) => `${base} ${h(x.i.addr1)} + ${h(x.i.addr2)} = ${h(x.i.adder)}`;
+const ADDR_SAY = 'The adder computes the address. It goes through MARMUX and over the bus into MAR.';
+
+const ST = {
+  18: { label:'18', rtl:['MAR <- PC', 'PC <- PC + 1'], acvSet:1, ph:['FETCH'], sig:{ 'LD.MAR':1, GatePC:1, 'LD.PC':1, PCMUX:'PC+1' },
+        val: x => [`MAR <- ${h(x.b.PC)}`, `PC <- ${h(x.b.PC)} + 1 = ${h(x.a.PC)}`],
+        say: 'The PC goes over the bus into MAR. In the same cycle, the +1 box and PCMUX update the PC. Every instruction starts here.' },
+  33: { label:'33', rtl:['[ACV]'], acv:1, ph:['FETCH'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks for an access control violation. No wires are used. ACV is always 0 in this applet.' },
+  28: { label:'28', rtl:['MDR <- M'], ph:['FETCH'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Memory reads the location named by MAR. The instruction goes into MDR.' },
+  30: { label:'30', rtl:['IR <- MDR'], ph:['FETCH'], sig:{ GateMDR:1, 'LD.IR':1 }, val: x => [`IR <- ${h(x.a.IR)}`], say: 'MDR goes over the bus into IR. Now the instruction is ready to decode.' },
+  32: { label:'32', rtl:['BEN <- IR[11]&N + IR[10]&Z + IR[9]&P', '[IR[15:12]]'], ph:['DECODE'], sig:{ 'LD.BEN':1 },
+        val: x => [`BEN <- ${x.a.BEN}`, `opcode ${bin(x.ir >> 12, 4)} = ${OPNAME[x.ir >>> 12]}, go to state ${x.nextLabel}`],
+        say: 'Control reads the opcode bits IR[15:12] and picks the next state. It also computes BEN, which only BR will use.' },
+  1:  { label:'1', rtl:['DR <- SR1 + OP2', 'set CC'], ph:['FETCH OPERANDS','EXECUTE','STORE RESULT'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'ADD', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
+        val: x => [`${dest(x)} <- ${h(x.i.a)} + ${h(x.i.b)} = ${h(x.i.alu)}`, `CC = ${x.cc}`],
+        say: x => `One state does three phases: read the operands, add in the ALU, and write the result. OP2 is ${(x.ir >> 5) & 1 ? 'the sign-extended imm5' : 'SR2'} because IR[5] = ${(x.ir >> 5) & 1}.` },
+  5:  { label:'5', rtl:['DR <- SR1 & OP2', 'set CC'], ph:['FETCH OPERANDS','EXECUTE','STORE RESULT'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'AND', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
+        val: x => [`${dest(x)} <- ${h(x.i.a)} & ${h(x.i.b)} = ${h(x.i.alu)}`, `CC = ${x.cc}`],
+        say: x => `Same path as ADD, but ALUK tells the ALU to AND. OP2 is ${(x.ir >> 5) & 1 ? 'the sign-extended imm5' : 'SR2'} because IR[5] = ${(x.ir >> 5) & 1}.` },
+  9:  { label:'9', rtl:['DR <- NOT(SR)', 'set CC'], ph:['FETCH OPERANDS','EXECUTE','STORE RESULT'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'NOT', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
+        val: x => [`${dest(x)} <- NOT ${h(x.i.a)} = ${h(x.i.alu)}`, `CC = ${x.cc}`],
+        say: 'NOT uses only the A input of the ALU. There is no second operand.' },
+  14: { label:'14', rtl:['DR <- PC + off9'], ph:['EVALUATE ADDRESS','STORE RESULT'], sig:{ 'LD.REG':1, GateMARMUX:1, MARMUX:'ADDER', ADDR1MUX:'PC', ADDR2MUX:'PCoffset9', DRMUX:'IR[11:9]' },
+        val: x => [addrv(x, `${dest(x)} <-`)], say: 'The adder computes the address, and the address itself goes into DR. LEA never touches memory, and PC here is the incremented PC.' },
+  2:  { label:'2', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: ADDR_SAY + ' PC here is already the incremented PC.' },
+  6:  { label:'6', rtl:['MAR <- BaseR + off6'], acvSet:1, ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ ...OFF6B }, val: x => [addrv(x, 'MAR <-')], say: 'BaseR comes out of SR1 OUT, and the adder adds the sign-extended offset6. The result goes into MAR.' },
+  10: { label:'10', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: 'Same address as LD, but this location holds a pointer, not the data.' },
+  11: { label:'11', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: 'Same address as ST, but this location holds a pointer to where the data will go.' },
+  3:  { label:'3', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS','STORE RESULT'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: ADDR_SAY },
+  7:  { label:'7', rtl:['MAR <- BaseR + off6'], acvSet:1, ph:['EVALUATE ADDRESS','STORE RESULT'], sig:{ ...OFF6B }, val: x => [addrv(x, 'MAR <-')], say: 'BaseR comes out of SR1 OUT, and the adder adds the sign-extended offset6. The result goes into MAR.' },
+  17: { label:'17', rtl:['[ACV]'], acv:1, ph:['FETCH OPERANDS'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks the pointer address for a violation. ACV is always 0 in this applet.' },
+  19: { label:'19', rtl:['[ACV]'], acv:1, ph:['FETCH OPERANDS'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks the pointer address for a violation. ACV is always 0 in this applet.' },
+  35: { label:'35', rtl:['[ACV]'], acv:1, ph:['FETCH OPERANDS'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks the address for a violation. ACV is always 0 in this applet.' },
+  24: { label:'24', rtl:['MDR <- M[MAR]'], ph:['FETCH OPERANDS'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'First data read: memory returns the pointer.' },
+  29: { label:'29', rtl:['MDR <- M[MAR]'], ph:['FETCH OPERANDS'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Memory returns the pointer, even though STI will end with a write.' },
+  26: { label:'26', rtl:['MAR <- MDR'], acvSet:1, ph:['FETCH OPERANDS'], sig:{ GateMDR:1, 'LD.MAR':1 }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The pointer goes from MDR over the bus into MAR, so the next read follows the pointer.' },
+  31: { label:'31', rtl:['MAR <- MDR'], acvSet:1, ph:['STORE RESULT'], sig:{ GateMDR:1, 'LD.MAR':1 }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The pointer goes from MDR over the bus into MAR, so the write will go where the pointer says.' },
+  25: { label:'25', rtl:['MDR <- M[MAR]'], ph:['FETCH OPERANDS'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Memory returns the data. LD, LDR, and LDI all share this state.' },
+  27: { label:'27', rtl:['DR <- MDR', 'set CC'], ph:['STORE RESULT'], sig:{ GateMDR:1, 'LD.REG':1, 'LD.CC':1, DRMUX:'IR[11:9]' },
+        val: x => [`${dest(x)} <- ${h(x.i.bus)}`, `CC = ${x.cc}`], say: 'MDR goes over the bus into the destination register. LOGIC sees the same bus value and sets N, Z, or P.' },
+  23: { label:'23', rtl:['MDR <- SR'], acvChk:1, ph:['FETCH OPERANDS','STORE RESULT'], sig:{ 'LD.MDR':1, 'MIO.EN':0, GateALU:1, ALUK:'PASSA', SR1MUX:'IR[11:9]' },
+        val: x => [`MDR <- ${dest(x)} = ${h(x.a.MDR)}`], say: 'The source register comes out of SR1 OUT. The ALU passes it straight through (PASSA), and it goes over the bus into MDR. For stores, IR[11:9] names SR, and it goes to the SR1 input.' },
+  16: { label:'16', rtl:['M[MAR] <- MDR'], ph:['STORE RESULT'], sig:{ 'MIO.EN':1, 'R.W':'WR' }, val: x => [`M[${h(x.a.MAR)}] <- ${h(x.a.MDR)}`], say: 'Memory writes MDR into the location named by MAR. Nothing in the processor changes.' },
+  0:  { label:'0', rtl:['[BEN]'], ph:['EXECUTE'], sig:{}, val: x => [`BEN = ${x.a.BEN}, ${x.a.BEN ? 'branch taken' : 'branch not taken'}`],
+        say: x => x.a.BEN ? 'BEN is 1, so control goes to state 22 to update the PC.' : 'BEN is 0, so control returns to state 18. The PC stays at the next instruction, already set in fetch.' },
+  22: { label:'22', rtl:['PC <- PC + off9'], ph:['EVALUATE ADDRESS','EXECUTE'], sig:{ 'LD.PC':1, PCMUX:'ADDER', ADDR1MUX:'PC', ADDR2MUX:'PCoffset9' }, val: x => [addrv(x, 'PC <-')], say: 'The adder computes the target. It reaches the PC through PCMUX, without using the bus.' },
+  12: { label:'12', rtl:['PC <- BaseR'], ph:['EXECUTE'], sig:{ 'LD.PC':1, PCMUX:'ADDER', ADDR1MUX:'BaseR', ADDR2MUX:'ZERO', SR1MUX:'IR[8:6]' }, val: x => [`PC <- ${h(x.i.adder)}`], say: 'BaseR goes through the adder with 0 added, then through PCMUX into the PC.' },
+  4:  { label:'4', rtl:['[IR[11]]'], ph:['EXECUTE'], sig:{}, val: x => [`IR[11] = ${(x.ir >> 11) & 1}, go to state ${x.nextLabel}`], say: 'Control reads bit 11 to tell JSR from JSRR.' },
+  21: { label:'21', rtl:['R7 <- PC', 'PC <- PC + off11'], ph:['EVALUATE ADDRESS','EXECUTE'], sig:{ GatePC:1, 'LD.REG':1, DRMUX:'R7', 'LD.PC':1, PCMUX:'ADDER', ADDR1MUX:'PC', ADDR2MUX:'PCoffset11' },
+        val: x => [`R7 <- ${h(x.b.PC)}`, addrv(x, 'PC <-')], say: 'Two transfers in one cycle: the incremented PC goes over the bus into R7, and the adder output goes through PCMUX into the PC.' },
+  20: { label:'20', rtl:['R7 <- PC', 'PC <- BaseR'], ph:['EXECUTE'], sig:{ GatePC:1, 'LD.REG':1, DRMUX:'R7', 'LD.PC':1, PCMUX:'ADDER', ADDR1MUX:'BaseR', ADDR2MUX:'ZERO', SR1MUX:'IR[8:6]' },
+        val: x => [`R7 <- ${h(x.b.PC)}`, `PC <- ${h(x.i.adder)}`], say: 'Two transfers in one cycle: the incremented PC goes over the bus into R7, and BaseR goes through the adder with 0 added into the PC.' },
+  15: { label:'15†', rtl:['MAR <- ZEXT(IR[7:0])'], ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ 'LD.MAR':1, GateMARMUX:1, MARMUX:'IR[7:0]' }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The trap vector is zero-extended and goes through MARMUX and over the bus into MAR. This address is an entry in the Trap Vector Table.' },
+  T28:{ label:'28†', rtl:['MDR <- M[MAR]', 'R7 <- PC'], ph:['FETCH OPERANDS'], sig:{ ...MEMRD, GatePC:1, 'LD.REG':1, DRMUX:'R7' }, val: x => [memv(x), `R7 <- ${h(x.b.PC)}`], say: 'Memory returns the service routine address. The bus is free, so the return address goes from the PC into R7 in the same cycle.' },
+  T30:{ label:'30†', rtl:['PC <- MDR'], ph:['EXECUTE'], sig:{ GateMDR:1, PCMUX:'BUS', 'LD.PC':1 }, val: x => [`PC <- ${h(x.a.PC)}`], say: 'MDR goes over the bus and through PCMUX into the PC. The next fetch starts in the service routine.' },
+  8:  { label:'8', rtl:['MAR <- SP', '[PSR[15]]'], stop:1, ph:['EXECUTE'], sig:{}, val: () => ['See Figure C.7'], say: 'RTI uses the supervisor stack and PSR, which this datapath drawing leaves out, so the applet stops here without running this state.' },
+  13: { label:'13', rtl:['illegal opcode'], stop:1, ph:['EXECUTE'], sig:{}, val: () => ['Illegal opcode exception'], say: 'Opcode 1101 is reserved. The machine would raise an exception, so the applet stops here.' },
+};
+
+function nextState(id, m, ir, acv) {
+  const skip = s => (acv || !ST[s].acv) ? s : nextState(s, m, ir, acv);
+  switch (id) {
+    case 18: return skip(33);
+    case 33: return 28;
+    case 28: return 30;
+    case 30: return 32;
+    case 32: return ir >>> 12;
+    case 0:  return m.BEN ? 22 : null;
+    case 4:  return (ir >> 11) & 1 ? 21 : 20;
+    case 2: case 6: case 26: return skip(35);
+    case 35: return 25;
+    case 25: return 27;
+    case 10: return skip(17);
+    case 17: return 24;
+    case 24: return 26;
+    case 11: return skip(19);
+    case 19: return 29;
+    case 29: return 31;
+    case 31: case 3: case 7: return 23;
+    case 23: return 16;
+    case 15: return 'T28';
+    case 'T28': return 'T30';
+    default: return null;
+  }
+}
+
+function initMachine() {
+  const mem = new Map([[0x0020,0x0300],[0x0021,0x0306],[0x0022,0x0310],[0x0023,0x031F],[0x0024,0x0340],[0x0025,0x0366],
+    [0x3002,0x4000],[0x3003,0x0042],[0x3104,0x1234],[0x4000,0x00AB]]);
+  return { PC:0x3000, IR:0, MAR:0, MDR:0, R:[0x3100,0x0005,0x000A,0x0000,0x4000,0xFFFD,0x0000,0x0000], N:0, Z:0, P:1, BEN:0, mem };
+}
+const cloneM = m => ({ ...m, R:[...m.R], mem:new Map(m.mem) });
+const ccStr = m => m.N ? 'N' : m.Z ? 'Z' : 'P';
+
+/* One clock cycle: the signals drive the datapath, and latches update at the end. */
+function tick(m, s) {
+  const ir = m.IR, i = {};
+  i.sr1idx = s.SR1MUX === 'IR[11:9]' ? (ir >> 9) & 7 : (ir >> 6) & 7;
+  i.sr2idx = ir & 7;
+  i.sr1 = m.R[i.sr1idx]; i.sr2 = m.R[i.sr2idx];
+  i.imm = sext(ir, 5);
+  i.op2 = (ir >> 5) & 1 ? i.imm : i.sr2;
+  i.a = i.sr1; i.b = i.op2;
+  i.alu = { ADD:(i.a + i.b) & 0xFFFF, AND:i.a & i.b, NOT:(~i.a) & 0xFFFF, PASSA:i.a }[s.ALUK];
+  i.addr1 = s.ADDR1MUX === 'PC' ? m.PC : i.sr1;
+  i.addr2 = { ZERO:0, offset6:sext(ir, 6), PCoffset9:sext(ir, 9), PCoffset11:sext(ir, 11) }[s.ADDR2MUX];
+  i.adder = (i.addr1 + i.addr2) & 0xFFFF;
+  i.zext = ir & 0xFF;
+  i.marmux = s.MARMUX === 'IR[7:0]' ? i.zext : i.adder;
+  i.pc1 = (m.PC + 1) & 0xFFFF;
+  i.bus = s.GatePC ? m.PC : s.GateMDR ? m.MDR : s.GateALU ? i.alu : s.GateMARMUX ? i.marmux : null;
+  i.pcmux = { 'PC+1':i.pc1, BUS:i.bus, ADDER:i.adder }[s.PCMUX];
+  i.dridx = s.DRMUX === 'R7' ? 7 : (ir >> 9) & 7;
+  const reading = s['MIO.EN'] && s['R.W'] === 'RD', writing = s['MIO.EN'] && s['R.W'] === 'WR';
+  if (reading) i.memData = m.mem.get(m.MAR) ?? 0;
+  const n = cloneM(m);
+  if (s['LD.MAR']) n.MAR = i.bus;
+  if (s['LD.IR']) n.IR = i.bus;
+  if (s['LD.PC']) n.PC = i.pcmux;
+  if (s['LD.REG']) n.R[i.dridx] = i.bus;
+  if (s['LD.MDR']) n.MDR = reading ? i.memData : i.bus;
+  if (writing) n.mem.set(m.MAR, m.MDR);
+  if (s['LD.CC']) { const v = toSigned(i.bus); n.N = +(v < 0); n.Z = +(v === 0); n.P = +(v > 0); }
+  if (s['LD.BEN']) n.BEN = (((ir >> 11) & 1) & m.N) | (((ir >> 10) & 1) & m.Z) | (((ir >> 9) & 1) & m.P);
+  return { n, i };
+}
+
+function buildTrace(init, word, acv) {
+  const m0 = cloneM(init); m0.mem.set(m0.PC, word);
+  const steps = [];
+  let m = m0, id = 18;
+  for (let guard = 0; guard < 30 && id !== null; guard++) {
+    const def = ST[id];
+    const { n, i } = tick(m, def.sig);
+    const nx = def.stop ? null : nextState(id, n, n.IR, acv);
+    steps.push({ id, def, sig:def.sig, i, b:m, a:n, ir:n.IR, cc:ccStr(n), next:nx, nextLabel:nx === null ? '18' : ST[nx].label });
+    m = n; id = nx;
+  }
+  return { start:m0, steps };
+}
+
+function changes(st) {
+  const out = [], { b, a } = st;
+  for (const r of ['PC','IR','MAR','MDR']) if (a[r] !== b[r]) out.push([r, h(b[r]), h(a[r])]);
+  a.R.forEach((v, k) => { if (v !== b.R[k]) out.push(['R' + k, h(b.R[k]), h(v)]); });
+  if (ccStr(a) !== ccStr(b)) out.push(['CC', ccStr(b), ccStr(a)]);
+  if (a.BEN !== b.BEN) out.push(['BEN', b.BEN, a.BEN]);
+  for (const [k, v] of a.mem) if ((b.mem.get(k) ?? 0) !== v) out.push([`M[${h(k)}]`, h(b.mem.get(k) ?? 0), h(v)]);
+  return out;
+}
+
+/* Assembler and disassembler */
+function parseNum(t) {
+  const m = /^(#?)(-?)(0X|X)?([0-9A-F]+)$/.exec(t);
+  if (!m) return null;
+  const isHex = !!m[3];
+  if (!isHex && !/^[0-9]+$/.test(m[4])) return null;
+  const v = parseInt(m[4], isHex ? 16 : 10);
+  return m[2] ? -v : v;
+}
+function fit(v, n, what) {
+  if (v === null) throw new Error(`${what} should be a number, like #5 or -3. Labels are not supported here.`);
+  const lo = -(1 << (n - 1)), hi = (1 << (n - 1)) - 1;
+  if (v < lo || v > hi) throw new Error(`${what} ${v} does not fit in ${n} bits (range ${lo} to ${hi}).`);
+  return v & ((1 << n) - 1);
+}
+function reg(t, what) {
+  const m = /^R([0-7])$/.exec(t || '');
+  if (!m) throw new Error(`${what || 'Register'} should be R0 to R7, but got "${t || ''}".`);
+  return +m[1];
+}
+const ASM_EX = { ADD:'ADD R3, R1, R2', AND:'AND R3, R1, #5', NOT:'NOT R3, R1', LD:'LD R3, #2', LDI:'LDI R1, #1', LEA:'LEA R3, #2', ST:'ST R1, #5', STI:'STI R1, #1',
+  LDR:'LDR R3, R0, #4', STR:'STR R1, R4, #2', JMP:'JMP R4', JSR:'JSR #10', JSRR:'JSRR R4', TRAP:'TRAP x25' };
+function assemble(src) {
+  const raw = src.replace(/;.*/, '').trim();
+  if (!raw) throw new Error('Type an instruction.');
+  const compact = raw.replace(/\s+/g, '');
+  if (/^[01]{16}$/.test(compact)) return parseInt(compact, 2);
+  if (/^(0[xX]|[xX])[0-9a-fA-F]{4}$/.test(compact)) return parseInt(compact.replace(/^0?[xX]/, ''), 16);
+  if (/^[01]+$/.test(compact)) throw new Error(`Binary needs exactly 16 bits, but this has ${compact.length}.`);
+  if (/^(0[xX]|[xX])[0-9a-fA-F]*$/.test(compact)) throw new Error('Hex needs an x and exactly 4 digits, like x1665.');
+  const t = raw.toUpperCase().replace(/,/g, ' ').trim().split(/\s+/);
+  const op = t[0], need = k => { if (t.length !== k + 1) throw new Error(k ? `${op} needs ${k} operand${k === 1 ? '' : 's'}, like ${brm ? 'BRz #4' : ASM_EX[op]}.` : `${op} has no operands.`); };
+  const brm = /^BR([NZP]*)$/.exec(op);
+  if (brm) {
+    if (!/^N?Z?P?$/.test(brm[1])) throw new Error('Write each condition letter once, in the order n, z, p, like BRzp.');
+    need(1);
+    const c = brm[1] || 'NZP';
+    return (((c.includes('N') ? 4 : 0) | (c.includes('Z') ? 2 : 0) | (c.includes('P') ? 1 : 0)) << 9) | fit(parseNum(t[1]), 9, 'PCoffset9');
+  }
+  switch (op) {
+    case 'ADD': case 'AND': {
+      need(3);
+      const base = (OP[op] << 12) | (reg(t[1], 'DR') << 9) | (reg(t[2], 'SR1') << 6);
+      return /^R\d+$/.test(t[3]) ? base | reg(t[3], 'SR2') : base | 0x20 | fit(parseNum(t[3]), 5, 'imm5');
+    }
+    case 'NOT': need(2); return (9 << 12) | (reg(t[1], 'DR') << 9) | (reg(t[2], 'SR') << 6) | 0x3F;
+    case 'LD': case 'LDI': case 'LEA': case 'ST': case 'STI':
+      need(2); return (OP[op] << 12) | (reg(t[1]) << 9) | fit(parseNum(t[2]), 9, 'PCoffset9');
+    case 'LDR': case 'STR':
+      need(3); return (OP[op] << 12) | (reg(t[1]) << 9) | (reg(t[2], 'BaseR') << 6) | fit(parseNum(t[3]), 6, 'offset6');
+    case 'JMP': need(1); return (12 << 12) | (reg(t[1], 'BaseR') << 6);
+    case 'RET': need(0); return 0xC1C0;
+    case 'JSR': need(1); return (4 << 12) | 0x800 | fit(parseNum(t[1]), 11, 'PCoffset11');
+    case 'JSRR': need(1); return (4 << 12) | (reg(t[1], 'BaseR') << 6);
+    case 'RTI': need(0); return 0x8000;
+    case 'NOP': need(0); return 0x0000;
+    case 'TRAP': {
+      need(1);
+      const v = parseNum(t[1]);
+      if (v === null || v < 0 || v > 255) throw new Error('trapvect8 should be from x00 to xFF.');
+      return 0xF000 | v;
+    }
+    default:
+      if (op in TRAPS) { need(0); return 0xF000 | TRAPS[op]; }
+      if (t.length === 1 && /^(?=.*\d)[0-9A-F]+$/.test(op)) throw new Error('Hex needs an x and exactly 4 digits, like x1665.');
+      throw new Error(`I don't recognize "${raw.split(/[\s,]+/)[0]}".`);
+  }
+}
+function disasm(w) {
+  const op = w >>> 12, dr = (w >> 9) & 7, sr = (w >> 6) & 7;
+  const o9 = toSigned(sext(w, 9)), o6 = toSigned(sext(w, 6)), o11 = toSigned(sext(w, 11)), im = toSigned(sext(w, 5));
+  switch (op) {
+    case 0: { const c = (w & 0x800 ? 'n' : '') + (w & 0x400 ? 'z' : '') + (w & 0x200 ? 'p' : ''); return c ? `BR${c} #${o9}` : `NOP (BR with n=z=p=0)`; }
+    case 1: case 5: return `${OPNAME[op]} R${dr}, R${sr}, ${(w >> 5) & 1 ? '#' + im : 'R' + (w & 7)}`;
+    case 2: case 3: case 10: case 11: case 14: return `${OPNAME[op]} R${dr}, #${o9}`;
+    case 4: return (w >> 11) & 1 ? `JSR #${o11}` : `JSRR R${sr}`;
+    case 6: case 7: return `${OPNAME[op]} R${dr}, R${sr}, #${o6}`;
+    case 8: return 'RTI';
+    case 9: return `NOT R${dr}, R${sr}`;
+    case 12: return sr === 7 ? 'RET (JMP R7)' : `JMP R${sr}`;
+    case 13: return 'reserved opcode';
+    default: { const v = w & 0xFF, nm = Object.keys(TRAPS).find(k => TRAPS[k] === v); return `TRAP x${v.toString(16).toUpperCase().padStart(2, '0')}${nm ? ' (' + nm + ')' : ''}`; }
+  }
+}
+</script>
+
+<script>
+/* ===== Datapath drawing data ===== */
+const COLORS = { addr:'#7d28a0', data:'#1464d2', ctl:'#148240', op:'#c2410c', dr:'#148240', sr:'#1464d2', sr2:'#0b7f8c', off:'#c2187a', flag:'#a16207', none:'#8a8a96' };
+const BUS_X = 1022;
+const WIRES = {
+  pc_out:[[494,108],[494,86]], pc_up:[[494,86],[494,67]], pc_up2:[[494,49],[494,30]],
+  pc_h:[[494,86],[596,86]], inc_in:[[596,86],[596,139]], pc_addr1:[[596,86],[648,86],[648,399],[453,399],[453,377]],
+  inc_mux:[[596,169],[596,228],[535,228],[535,199]], mux_pc:[[494,169],[494,132]],
+  bus_pcmux:[[353,30],[353,228],[453,228],[453,199]],
+  adder_tr:[[372,281],[372,251]], adder_pcmux:[[372,251],[494,251],[494,199]], adder_mar:[[372,251],[249,251],[249,139]],
+  marmux_up:[[218,109],[218,67]], marmux_up2:[[218,49],[218,30]],
+  zext_mar:[[65,240],[65,192],[187,192],[187,139]],
+  ir_trunk:[[228,614],[228,592]], spine_h:[[228,592],[65,592]],
+  s1:[[65,592],[65,532]], s2:[[65,532],[65,488]], s3:[[65,488],[65,443]], s4:[[65,443],[65,264]],
+  tap6:[[65,532],[115,532]], tap9:[[65,488],[115,488]], tap11:[[65,443],[115,443]],
+  sext6:[[185,532],[280,532],[280,377]], sext9:[[185,488],[239,488],[239,377]], sext11:[[185,443],[198,443],[198,377]],
+  zero:[[320,412],[320,377]],
+  addr2_out:[[259,347],[259,332],[320,332],[320,319]], addr1_out:[[423,347],[423,319]],
+  sr1_tr:[[872,258],[872,421]], sr1_alu:[[872,421],[872,537]], sr1_addr1:[[872,421],[392,421],[392,377]],
+  sr2:[[790,258],[790,467]],
+  ir_imm:[[228,592],[228,563],[320,563],[320,443],[370,443]], imm_out:[[440,443],[749,443],[749,467]],
+  ir_h2:[[228,592],[350,592]], ir_h3:[[350,592],[422,592],[422,570]], ir5:[[350,592],[350,480],[718,480]],
+  sr2mux_out:[[770,495],[770,537]], alu_out:[[820,573],[820,681]], alu_out2:[[820,697],[820,718]],
+  reg_in:[[832,30],[832,117]],
+  bus_mar:[[355,718],[355,764]], bus_ir:[[228,718],[228,636]], bus_logic:[[580,718],[580,683]], logic_nzp:[[580,651],[580,628]],
+  nzp_n:[[552,608],[552,570]], nzp_z:[[580,608],[580,570]], nzp_p:[[608,608],[608,570]],
+  bus_mdr:[[125,718],[125,771]], mdr_up:[[170,771],[170,750]], mdr_up2:[[170,733],[170,718]],
+  mdr_mem:[[193,782],[250,782],[250,812]], mem_mdr:[[210,850],[155,850],[155,793]], mar_mem:[[355,786],[355,812]],
+};
+const NOARROW = new Set(['pc_h','pc_out','pc_up2','marmux_up2','adder_tr','ir_trunk','spine_h','s1','s2','s3','s4','sr1_tr','ir_h2','mdr_up2','alu_out2','pc_up','marmux_up','mdr_up','alu_out']);
+const ptsToD = p => 'M' + p.map(q => q.join(' ')).join('L');
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const txt = (s, x, y, cls, parent, extra) => { const e = el('text', { x, y, class:cls, ...(extra || {}) }, parent); e.textContent = s; return e; };
+const dp = document.getElementById('dp');
+const refs = {};
+
+function buildDatapath() {
+  const defs = el('defs', {}, dp);
+  const mk = (id, color) => {
+    const m = el('marker', { id, viewBox:'0 0 10 10', refX:9, refY:5, markerWidth:7, markerHeight:7, orient:'auto', markerUnits:'userSpaceOnUse' }, defs);
+    el('path', { d:'M0 0L10 5L0 10z', fill:color }, m);
+  };
+  mk('a0', '#33333c');
+  for (const c in COLORS) { const m = el('marker', { id:'a-' + c, viewBox:'0 0 10 10', refX:7, refY:5, markerWidth:9, markerHeight:9, orient:'auto', markerUnits:'userSpaceOnUse' }, defs); el('path', { d:'M0 0L10 5L0 10z', fill:COLORS[c] }, m); }
+  const gMem = el('g', {}, dp);
+  const base = el('g', {}, dp);
+  for (const id in WIRES) el('path', { d:ptsToD(WIRES[id]), class:'w0', ...(NOARROW.has(id) ? {} : { 'marker-end':'url(#a0)' }) }, base);
+  // the bus
+  refs.bus = el('path', { d:`M34 30L${BUS_X} 30L${BUS_X} 718L34 718`, fill:'none', stroke:'#1a1a1f', 'stroke-width':9, 'stroke-linejoin':'round' }, base);
+  refs.busA = el('path', { d:'M12 30L36 17L36 43z M12 718L36 705L36 731z', fill:'#1a1a1f' }, base);
+  txt('PROCESSOR BUS', 44, 16, 'sl', base, { style:'font-weight:700' });
+  refs.lit = el('g', {}, dp);
+
+  const box = (id, x, y, w, ht, label, opts = {}) => {
+    const r = el('rect', { x, y, width:w, height:ht, class:'comp', rx:2 }, dp); refs['c_' + id] = r;
+    if (label) txt(label, opts.lx ?? x + w / 2, opts.ly ?? y + ht / 2 + 5, 'ct', dp);
+  };
+  const poly = (id, pts, label, lx, ly) => {
+    refs['c_' + id] = el('polygon', { points:pts.map(p => p.join(',')).join(' '), class:'comp' }, dp);
+    txt(label, lx, ly, 'ct', dp, { style:'font-size:13px' });
+  };
+  const muxUp = (id, cx, cy, w, ht, label) => poly(id, [[cx - w / 2, cy + ht / 2], [cx + w / 2, cy + ht / 2], [cx + w / 2 - 15, cy - ht / 2], [cx - w / 2 + 15, cy - ht / 2]], label, cx, cy + 5);
+  muxUp('MARMUX', 218, 124, 124, 30, 'MARMUX');
+  muxUp('PCMUX', 494, 184, 124, 30, 'PCMUX');
+  muxUp('ADDR2MUX', 259, 362, 165, 30, 'ADDR2MUX');
+  muxUp('ADDR1MUX', 423, 362, 100, 30, 'ADDR1MUX');
+  poly('SR2MUX', [[710, 467], [830, 467], [815, 495], [725, 495]], 'SR2MUX', 770, 486);
+  poly('ADDER', [[290, 319], [348, 319], [372, 305], [396, 319], [454, 319], [425, 281], [319, 281]], '+', 372, 300);
+  poly('ALU', [[738, 537], [796, 537], [820, 551], [844, 537], [902, 537], [868, 573], [772, 573]], 'ALU', 820, 568);
+  txt('B', 762, 551, 'sl', dp); txt('A', 868, 551, 'sl', dp);
+
+  box('PC', 441, 108, 106, 24, ''); refs.vPC = txt('', 494, 125, 'cv', dp); txt('PC', 559, 115, 'ct', dp);
+  box('INC', 576, 139, 40, 30, '+1');
+  box('ZEXT', 30, 240, 70, 24, 'ZEXT');
+  box('SEXT11', 115, 432, 70, 22, 'SEXT'); box('SEXT9', 115, 477, 70, 22, 'SEXT'); box('SEXT6', 115, 521, 70, 22, 'SEXT');
+  box('SEXT5', 370, 432, 70, 22, 'SEXT');
+  txt('[10:0]', 72, 438, 'sl', dp); txt('[8:0]', 72, 483, 'sl', dp); txt('[5:0]', 72, 527, 'sl', dp); txt('[7:0]', 72, 300, 'sl', dp);
+  txt('[4:0]', 326, 437, 'sl', dp); txt('[5]', 356, 474, 'sl', dp); txt('0', 316, 426, 'sl', dp);
+  box('IR', 160, 614, 136, 22, ''); refs.vIR = txt('', 228, 630, 'cv', dp); txt('IR', 146, 630, 'ct', dp);
+  box('MAR', 301, 764, 108, 22, ''); refs.vMAR = txt('', 355, 780, 'cv', dp); txt('MAR', 280, 780, 'ct', dp);
+  box('MDR', 117, 771, 76, 22, ''); refs.vMDR = txt('', 155, 787, 'cv', dp); txt('MDR', 104, 768, 'ct', dp);
+
+  // NZP and LOGIC
+  ['N', 'Z', 'P'].forEach((c, k) => { box(c, 538 + 28 * k, 608, 28, 20, ''); refs['v' + c] = txt(c, 552 + 28 * k, 623, 'ct', dp); });
+  box('LOGIC', 548, 651, 64, 32, 'LOGIC');
+
+  // REG FILE
+  box('REG', 760, 117, 143, 141, '');
+  txt('REG FILE', 831, 132, 'ct', dp, { style:'font-size:13px' });
+  refs.rr = []; refs.rv = [];
+  for (let k = 0; k < 8; k++) {
+    const x = k < 4 ? 764 : 833, y = 138 + (k % 4) * 19;
+    refs.rr.push(el('rect', { x, y, width:67, height:17, class:'rrow', rx:3 }, dp));
+    refs.rv.push(txt('', x + 3, y + 13, 'rv', dp));
+  }
+  txt('SR2 OUT', 790, 250, 'sl', dp, { 'text-anchor':'middle', style:'font-size:12px' });
+  txt('SR1 OUT', 872, 250, 'sl', dp, { 'text-anchor':'middle', style:'font-size:12px' });
+
+  // Tri-state gates
+  const tri = (id, x, y, down) => { refs['c_' + id] = el('polygon', { points:down ? `${x - 9},${y - 8} ${x + 9},${y - 8} ${x},${y + 8}` : `${x - 9},${y + 8} ${x + 9},${y + 8} ${x},${y - 8}`, class:'comp' }, dp); };
+  tri('GatePC', 494, 58); tri('GateMARMUX', 218, 58); tri('GateMDR', 170, 742); tri('GateALU', 820, 689, true);
+
+  // CONTROL, drawn as a black box
+  refs.c_CONTROL = el('rect', { x:370, y:526, width:246, height:44, class:'blackbox', rx:4, tabindex:0, role:'button', 'aria-label':'Control unit. Open the state machine and control signals.' }, dp);
+  txt('CONTROL', 493, 544, 'bbt', dp, { style:'font-size:14px' });
+  refs.vCTL = txt('', 493, 562, 'bbt', dp, { style:'font-size:13px;font-family:var(--mono)' });
+  [400, 425, 450].forEach(x => el('path', { d:`M${x} 526L${x} 512`, class:'stub' }, dp));
+  txt('• • •', 490, 520, 'sl', dp);
+  el('path', { d:'M494 592L494 570', class:'stub' }, dp); txt('R', 490, 605, 'sl', dp);
+
+  // Memory and I/O
+  box('MEM', 210, 812, 210, 68, '', {});
+  txt('MEMORY', 315, 838, 'ct', dp);
+  refs.vMEM = txt('', 315, 862, 'cv', dp);
+  const io = (x, name, a, b, wire) => {
+    el('rect', { x, y:790, width:130, height:72, fill:'#fafafa', stroke:'#b4b4bc' }, gMem);
+    txt(name, x + 65, 880, 'sl', gMem, { 'text-anchor':'middle', style:'font-weight:700' });
+    [a, b].forEach((t, k) => { el('rect', { x:x + 35, y:797 + k * 30, width:60, height:22, fill:'#fff', stroke:'#b4b4bc' }, gMem); txt(t, x + 65, 813 + k * 30, 'sl', gMem, { 'text-anchor':'middle', style:'font-size:11px' }); });
+  };
+  io(650, 'INPUT', 'KBDR', 'KBSR'); io(830, 'OUTPUT', 'DDR', 'DSR');
+  txt('Memory-mapped: reached through MAR and MDR (wires not shown)', 805, 780, 'sl', gMem, { 'text-anchor':'middle' });
+
+  // Control stubs: [signal, path, label x, y, anchor]
+  refs.stubs = {};
+  const S = (key, d, x, y, anchor, label) => {
+    refs.stubs[key] = { p:el('path', { d, class:'stub' }, dp), t:txt(label ?? key, x, y, 'sl', dp, { 'text-anchor':anchor }), label:label ?? key };
+  };
+  S('LD.PC', 'M416 120L441 120', 413, 124, 'end');
+  S('GatePC', 'M524 58L503 58', 528, 62, 'start');
+  S('GateMARMUX', 'M192 58L209 58', 188, 62, 'end');
+  S('MARMUX', 'M138 124L164 124', 134, 128, 'end', '');
+  S('PCMUX', 'M412 184L440 184', 408, 188, 'end', '');
+  S('ADDR2MUX', 'M150 362L183 362', 146, 366, 'end', '');
+  S('ADDR1MUX', 'M505 362L470 362', 509, 366, 'start', '');
+  S('LD.MAR', 'M440 775L409 775', 444, 779, 'start');
+  S('LD.MDR', 'M84 782L117 782', 80, 786, 'end');
+  S('LD.IR', 'M328 625L296 625', 332, 629, 'start');
+  S('LD.CC', 'M652 618L622 618', 656, 622, 'start');
+  S('GateMDR', 'M206 742L179 742', 210, 746, 'start');
+  S('GateALU', 'M852 689L829 689', 856, 693, 'start');
+  S('ALUK', 'M587 526L587 504L668 504L668 555L752 555', 592, 499, 'start');
+  S('LD.REG', 'M726 205L760 205', 722, 209, 'end');
+  S('MEM', 'M395 795L395 812', 402, 806, 'start', 'MIO.EN, R.W');
+  S('DR', 'M736 165L760 165', 732, 169, 'end');
+  S('SR2', 'M736 240L760 240', 732, 244, 'end');
+  S('SR1', 'M930 240L903 240', 909, 232, 'start');
+
+  refs.tags = el('g', { class:'tag' }, dp);
+  refs.hover = el('g', {}, dp);
+}
+
+/* ===== Which wires light up. Derived only from the control signals. ===== */
+const IR_FIELD_PATH = {
+  ctl: ['ir_trunk', 'ir_h2', 'ir_h3'],
+  imm: ['ir_trunk', 'ir_imm', 'imm_out'],
+  mode: ['ir_trunk', 'ir_h2', 'ir5'],
+  off6: ['ir_trunk', 'spine_h', 's1', 'tap6', 'sext6'],
+  off9: ['ir_trunk', 'spine_h', 's1', 's2', 'tap9', 'sext9'],
+  off11: ['ir_trunk', 'spine_h', 's1', 's2', 's3', 'tap11', 'sext11'],
+  trap: ['ir_trunk', 'spine_h', 's1', 's2', 's3', 's4', 'zext_mar'],
+};
+function lights(st) {
+  const s = st.sig, i = st.i, ir = st.ir;
+  const L = { wires:new Map(), comps:new Set(), loaded:new Set(), tags:[], bits:[], regR:new Set(), regW:null, stubs:new Map(), busColor:null };
+  const w = (ids, c) => [].concat(ids).forEach(id => L.wires.set(id, c));
+  const comp = (...ids) => ids.forEach(id => L.comps.add(id));
+  const tag = (x, y, v, c) => L.tags.push({ x, y, t:typeof v === 'number' ? h(v) : v, c });
+  const bits = (hi, lo) => L.bits.push([hi, lo]);
+  const field = (path, c, hi, lo) => { w(IR_FIELD_PATH[path], c); bits(hi, lo); };
+
+  const pcToMar = !!s['LD.MAR'];
+  const busAddr = pcToMar || (s['LD.PC'] && s.PCMUX === 'BUS') || s.GatePC || s.GateMARMUX;
+  const busC = busAddr ? 'addr' : 'data';
+  const usesAdder = (s.GateMARMUX && s.MARMUX === 'ADDER') || (s['LD.PC'] && s.PCMUX === 'ADDER');
+  const usesBase = usesAdder && s.ADDR1MUX === 'BaseR';
+
+  // what drives the bus
+  if (s.GatePC) { w(['pc_out', 'pc_up', 'pc_up2'], 'addr'); comp('PC', 'GatePC'); }
+  if (s.GateMDR) { w(['mdr_up', 'mdr_up2'], busC); comp('MDR', 'GateMDR'); }
+  if (s.GateMARMUX) {
+    w(['marmux_up', 'marmux_up2'], 'addr'); comp('MARMUX', 'GateMARMUX');
+    tag(218, 88, i.marmux, 'addr');
+    if (s.MARMUX === 'IR[7:0]') { field('trap', 'off', 7, 0); comp('ZEXT'); tag(120, 192, i.zext, 'off'); }
+    else w('adder_mar', 'addr');
+  }
+  if (s.GateALU) {
+    w(['alu_out', 'alu_out2', 'sr1_tr', 'sr1_alu'], 'data'); comp('ALU', 'GateALU', 'REG');
+    L.regR.add(i.sr1idx); tag(872, 330, i.sr1, 'data'); tag(820, 640, i.alu, 'data');
+    const srHi = s.SR1MUX === 'IR[11:9]' ? 11 : 8;
+    L.stubs.set('SR1', { c:'sr', t:`SR1=${bin(i.sr1idx, 3)} (R${i.sr1idx})` }); bits(srHi, srHi - 2);
+    if (s.ALUK === 'ADD' || s.ALUK === 'AND') {
+      w('sr2mux_out', 'data'); comp('SR2MUX'); tag(770, 516, i.op2, 'data');
+      field('mode', 'flag', 5, 5);
+      if ((ir >> 5) & 1) { field('imm', 'off', 4, 0); comp('SEXT5'); tag(600, 443, i.imm, 'off'); }
+      else { w('sr2', 'data'); L.regR.add(i.sr2idx); tag(790, 330, i.sr2, 'data'); L.stubs.set('SR2', { c:'sr2', t:`SR2=${bin(ir & 7, 3)} (R${ir & 7})` }); bits(2, 0); }
+    }
+  }
+  const busDriven = s.GatePC || s.GateMDR || s.GateALU || s.GateMARMUX;
+  if (busDriven) { const lbl = `${h(i.bus)} ${busC === 'addr' ? 'ADDRESS' : 'DATA'}`; L.busColor = busC; tag(690, 30, lbl, busC); tag(690, 718, lbl, busC); }
+
+  // the adder
+  if (usesAdder) {
+    comp('ADDER', 'ADDR1MUX', 'ADDR2MUX');
+    w(['adder_tr', 'addr1_out', 'addr2_out'], 'addr');
+    tag(372, 266, i.adder, 'addr');
+    if (s.ADDR1MUX === 'PC') { w(['pc_out', 'pc_h', 'pc_addr1'], 'addr'); comp('PC'); }
+    if (usesBase) {
+      w(['sr1_tr', 'sr1_addr1'], 'addr'); comp('REG'); L.regR.add(i.sr1idx); tag(630, 421, i.sr1, 'addr');
+      L.stubs.set('SR1', { c:'sr', t:`SR1=${bin((ir >> 6) & 7, 3)} (R${(ir >> 6) & 7})` }); bits(8, 6);
+    }
+    if (s.ADDR1MUX === 'PC') tag(648, 300, i.addr1, 'addr');
+    tag(290, 332, i.addr2, 'addr');
+    if (s.ADDR2MUX === 'offset6') { field('off6', 'off', 5, 0); comp('SEXT6'); }
+    if (s.ADDR2MUX === 'PCoffset9') { field('off9', 'off', 8, 0); comp('SEXT9'); }
+    if (s.ADDR2MUX === 'PCoffset11') { field('off11', 'off', 10, 0); comp('SEXT11'); }
+    if (s.ADDR2MUX === 'ZERO') w('zero', 'addr');
+  }
+
+  // what loads
+  if (s['LD.MAR']) { w('bus_mar', busC); L.loaded.add('MAR'); }
+  if (s['LD.IR']) { w('bus_ir', 'data'); L.loaded.add('IR'); }
+  if (s['LD.PC']) {
+    L.loaded.add('PC'); comp('PCMUX'); w('mux_pc', 'addr');
+    tag(494, 150, i.pcmux, 'addr');
+    if (s.PCMUX === 'PC+1') { w(['pc_out', 'pc_h', 'inc_in', 'inc_mux'], 'addr'); comp('INC'); tag(596, 205, i.pc1, 'addr'); }
+    if (s.PCMUX === 'ADDER') w('adder_pcmux', 'addr');
+    if (s.PCMUX === 'BUS') w('bus_pcmux', 'addr');
+  }
+  if (s['LD.REG']) {
+    w('reg_in', busC); comp('REG'); L.regW = i.dridx;
+    if (s.DRMUX === 'R7') L.stubs.set('DR', { c:'dr', t:'DR=111 (R7)' });
+    else { L.stubs.set('DR', { c:'dr', t:`DR=${bin((ir >> 9) & 7, 3)} (R${(ir >> 9) & 7})` }); bits(11, 9); }
+  }
+  if (s['LD.MDR'] && !s['MIO.EN']) { w('bus_mdr', 'data'); L.loaded.add('MDR'); }
+  if (s['LD.CC']) { w(['bus_logic', 'logic_nzp'], 'data'); comp('LOGIC'); L.loaded.add('N'); L.loaded.add('Z'); L.loaded.add('P'); }
+  if (s['MIO.EN']) {
+    comp('MAR'); w('mar_mem', 'addr');
+    if (s['R.W'] === 'RD') { comp('MEM'); w('mem_mdr', 'data'); L.loaded.add('MDR'); tag(182, 850, i.memData, 'data'); }
+    else { L.loaded.add('MEM'); comp('MDR'); w('mdr_mem', 'data'); tag(222, 782, st.b.MDR, 'data'); }
+  }
+  // control reading the instruction
+  if (st.id === 32) { field('ctl', 'op', 15, 12); w(['nzp_n', 'nzp_z', 'nzp_p'], 'flag'); bits(11, 9); comp('N', 'Z', 'P'); }
+  if (st.id === 4) field('ctl', 'flag', 11, 11);
+  L.comps.add('CONTROL');
+  return L;
+}
+/* Fields of each instruction format */
+function decode(w) {
+  const op = w >>> 12, f = [];
+  const add = (hi, lo, name, role, to, path, stub) => f.push({ hi, lo, name, role, to, path, stub });
+  const val = (hi, lo) => (w >>> lo) & ((1 << (hi - lo + 1)) - 1);
+  const un = (hi, lo) => add(hi, lo, bin(val(hi, lo), hi - lo + 1), 'none', 'unused');
+  const opTo = 'to CONTROL: picks the next state';
+  add(15, 12, 'opcode', 'op', opTo, 'ctl');
+  const R = n => `R${n}`;
+  const reg911 = (nm, role, to) => add(11, 9, nm, role, `= ${R(val(11, 9))}, ${to}`, null, nm === 'DR' ? 'DR' : 'SR1');
+  const reg68 = (nm, to) => add(8, 6, nm, 'sr', `= ${R(val(8, 6))}, ${to}`, null, 'SR1');
+  const off = (hi, nm, path, to) => add(hi, 0, nm, 'off', `= ${toSigned(sext(w, hi + 1))}, ${to}`, path);
+  switch (op) {
+    case 1: case 5:
+      reg911('DR', 'dr', 'REG FILE DR input');
+      reg68('SR1', 'REG FILE SR1 input, then ALU A');
+      if ((w >> 5) & 1) { add(5, 5, 'IR[5]', 'flag', '= 1, SR2MUX picks imm5', 'mode'); off(4, 'imm5', 'imm', 'SEXT, SR2MUX, then ALU B'); }
+      else { add(5, 5, 'IR[5]', 'flag', '= 0, SR2MUX picks SR2', 'mode'); un(4, 3); add(2, 0, 'SR2', 'sr2', `= ${R(w & 7)}, REG FILE SR2 input, then ALU B`, null, 'SR2'); }
+      break;
+    case 9: reg911('DR', 'dr', 'REG FILE DR input'); reg68('SR', 'REG FILE SR1 input, then ALU A'); un(5, 0); break;
+    case 14: case 2: case 10: reg911('DR', 'dr', 'REG FILE DR input'); off(8, 'PCoffset9', 'off9', 'SEXT, ADDR2MUX, then the adder'); break;
+    case 3: case 11: reg911('SR', 'sr', 'REG FILE SR1 input in state 23'); off(8, 'PCoffset9', 'off9', 'SEXT, ADDR2MUX, then the adder'); break;
+    case 6: reg911('DR', 'dr', 'REG FILE DR input'); reg68('BaseR', 'SR1 OUT, ADDR1MUX, then the adder'); off(5, 'offset6', 'off6', 'SEXT, ADDR2MUX, then the adder'); break;
+    case 7: reg911('SR', 'sr', 'REG FILE SR1 input in state 23'); reg68('BaseR', 'SR1 OUT, ADDR1MUX, then the adder'); off(5, 'offset6', 'off6', 'SEXT, ADDR2MUX, then the adder'); break;
+    case 0: add(11, 9, 'n z p', 'flag', 'compared with N, Z, P to make BEN', 'ctl'); off(8, 'PCoffset9', 'off9', 'SEXT, ADDR2MUX, then the adder'); break;
+    case 12: un(11, 9); reg68('BaseR', 'SR1 OUT, ADDR1MUX, then the adder'); un(5, 0); break;
+    case 4:
+      if ((w >> 11) & 1) { add(11, 11, 'JSR', 'flag', '= 1, state 4 goes to 21', 'ctl'); off(10, 'PCoffset11', 'off11', 'SEXT, ADDR2MUX, then the adder'); }
+      else { add(11, 11, 'JSRR', 'flag', '= 0, state 4 goes to 20', 'ctl'); un(10, 9); reg68('BaseR', 'SR1 OUT, ADDR1MUX, then the adder'); un(5, 0); }
+      break;
+    case 15: un(11, 8); add(7, 0, 'trapvect8', 'off', `= x${(w & 255).toString(16).toUpperCase().padStart(2, '0')}, ZEXT, MARMUX, then MAR`, 'trap'); break;
+    default: add(11, 0, op === 8 ? 'unused' : 'reserved', 'none', 'unused');
+  }
+  return f;
+}
+
+/* ===== App state ===== */
+const PRESETS = [
+  ['Operate', [['ADD R3, R1, R2', 'ADD R3, R1, R2'], ['ADD R3, R1, #5', 'ADD with immediate'], ['AND R3, R1, R2', 'AND R3, R1, R2'], ['AND R3, R1, #0', 'AND R3, R1, #0 (clear)'], ['NOT R3, R1', 'NOT R3, R1']]],
+  ['Data movement', [['LEA R3, #2', 'LEA R3, #2'], ['LD R3, #2', 'LD R3, #2'], ['LDI R1, #1', 'LDI R1, #1 (pointer at x3002)'], ['LDR R3, R0, #4', 'LDR R3, R0, #4'], ['ST R1, #5', 'ST R1, #5'], ['STI R1, #1', 'STI R1, #1 (pointer at x3002)'], ['STR R1, R4, #2', 'STR R1, R4, #2']]],
+  ['Control', [['BRp #4', 'BRp #4 (taken)'], ['BRn #4', 'BRn #4 (not taken)'], ['JMP R4', 'JMP R4'], ['RET', 'RET'], ['JSR #10', 'JSR #10'], ['JSRR R4', 'JSRR R4'], ['TRAP x25', 'TRAP x25 (HALT)'], ['RTI', 'RTI']]],
+];
+const $ = id => document.getElementById(id);
+let init = initMachine(), word = assemble('ADD R3, R1, R2'), trace, idx = -1, timer = null, acvOn = false, extraAddrs = new Set();
+let lit = null, instrBad = false, errTimer = null, notice = '', traceAddrs = new Set();
+const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function rebuild(keep) {
+  trace = buildTrace(init, word, acvOn);
+  traceAddrs = new Set([trace.start.PC]);
+  trace.steps.forEach(s => { traceAddrs.add(s.a.PC); if (s.sig['MIO.EN']) traceAddrs.add(s.b.MAR); });
+  idx = keep ? Math.min(idx, trace.steps.length - 1) : -1;
+  renderInstr(); render();
+}
+function renderInstr() {
+  $('asm').textContent = disasm(word);
+  $('barAsm').textContent = disasm(word);
+  $('hexv').textContent = h(word);
+  const fs = decode(word), bits = $('bits');
+  bits.innerHTML = '';
+  $('ifmt').textContent = OPNAME[word >>> 12] === '(reserved)' ? '' : `opcode ${bin(word >>> 12, 4)} = ${OPNAME[word >>> 12]}`;
+  for (let b = 15; b >= 0; b--) {
+    const d = document.createElement('div'); d.className = 'bitidx'; d.textContent = b; bits.appendChild(d);
+  }
+  const roleOf = b => fs.find(f => b <= f.hi && b >= f.lo);
+  for (let b = 15; b >= 0; b--) {
+    const d = document.createElement('div'); d.className = 'bit'; d.dataset.b = b;
+    d.textContent = (word >>> b) & 1; d.style.background = COLORS[roleOf(b).role]; bits.appendChild(d);
+  }
+  fs.forEach(f => {
+    const d = document.createElement('div'); d.className = 'fname'; d.textContent = f.name;
+    d.style.gridColumn = `${16 - f.hi} / ${17 - f.lo}`; d.style.color = d.style.borderColor = COLORS[f.role]; bits.appendChild(d);
+  });
+  const mini = $('mini'); mini.innerHTML = '';
+  for (let b = 15; b >= 0; b--) {
+    const f = roleOf(b), d = document.createElement('div'); d.className = 'mbit'; d.dataset.b = b;
+    d.textContent = (word >>> b) & 1; d.style.background = COLORS[f.role]; d.title = `Bit ${b}: ${f.role === 'none' ? 'unused' : f.name + ' ' + f.to}`;
+    if (f.role !== 'none') { d.onmouseenter = () => showField(f); d.onmouseleave = hoverOff; }
+    mini.appendChild(d);
+  }
+  pinned = null;
+  const box = $('fields'); box.innerHTML = '';
+  fs.filter(f => f.role !== 'none').forEach(f => {
+    const c = document.createElement('button'); c.className = 'fchip'; c.type = 'button'; c.style.borderLeftColor = COLORS[f.role];
+    const v = bin((word >>> f.lo) & ((1 << (f.hi - f.lo + 1)) - 1), f.hi - f.lo + 1);
+    c.innerHTML = `<b style="color:${COLORS[f.role]}">${f.name}</b> [${f.hi === f.lo ? f.hi : f.hi + ':' + f.lo}] <code>${v}</code> ${f.to}`;
+    c.title = 'Point to this field, or click it, to see where it goes';
+    c.setAttribute('aria-pressed', 'false');
+    const on = () => showField(f);
+    c.onmouseenter = on; c.onmouseleave = hoverOff; c.onfocus = on; c.onblur = hoverOff;
+    c.onclick = () => {
+      const same = pinned === f;
+      unpin();
+      if (same) { hoverOff(); return; }
+      pinned = f; c.classList.add('pinned'); c.setAttribute('aria-pressed', 'true');
+      showField(f); dpIntoView();
+    };
+    box.appendChild(c);
+  });
+}
+let hoverStub = null, pinned = null;
+function clearStubHover() { if (hoverStub) { const s = refs.stubs[hoverStub.key]; s.p.style.stroke = hoverStub.stroke; s.p.style.strokeWidth = hoverStub.width; hoverStub = null; } }
+function showField(f) {
+  refs.hover.innerHTML = ''; clearStubHover();
+  if (f.path) IR_FIELD_PATH[f.path].forEach(id => drawLit(refs.hover, id, f.role));
+  if (f.stub) { const s = refs.stubs[f.stub]; hoverStub = { key:f.stub, stroke:s.p.style.stroke, width:s.p.style.strokeWidth }; s.p.style.stroke = COLORS[f.role]; s.p.style.strokeWidth = 3; }
+}
+function hoverOff() { refs.hover.innerHTML = ''; clearStubHover(); if (pinned) showField(pinned); }
+function unpin() {
+  pinned = null;
+  document.querySelectorAll('.fchip.pinned').forEach(c => { c.classList.remove('pinned'); c.setAttribute('aria-pressed', 'false'); });
+}
+/* Bring the whole datapath into view under the sticky bar. */
+function dpIntoView() {
+  const r = $('dp').getBoundingClientRect(), bh = $('bar').offsetHeight;
+  if (r.top >= bh && r.bottom <= innerHeight) return;
+  const target = scrollY + r.top - bh - 6;
+  if (target > scrollY) scrollTo({ top:target, behavior:reduced() ? 'auto' : 'smooth' });
+}
+function drawLit(g, id, c) {
+  el('path', { d:ptsToD(WIRES[id]), class:'wlit', stroke:COLORS[c], ...(NOARROW.has(id) ? {} : { 'marker-end':`url(#a-${c})` }) }, g);
+  el('path', { d:ptsToD(WIRES[id]), class:`wflow k-${c}` }, g);
+}
+
+function current() { return idx < 0 ? null : trace.steps[idx]; }
+function render() {
+  const st = current(), m = st ? st.a : trace.start, det = $('optDetail').checked;
+  // registers and memory shown on the drawing
+  refs.vPC.textContent = h(m.PC); refs.vIR.textContent = h(m.IR); refs.vMAR.textContent = h(m.MAR); refs.vMDR.textContent = h(m.MDR);
+  refs.hover.innerHTML = ''; hoverStub = null; unpin();
+  m.R.forEach((v, k) => { const r = refs.rr[k], t = refs.rv[k]; t.textContent = `R${k} ${h(v)}`; t.style.fontWeight = ''; r.style.fill = 'transparent'; r.style.stroke = ''; r.style.strokeWidth = ''; });
+  ['N', 'Z', 'P'].forEach(c => { refs['v' + c].textContent = c + m[c]; refs['v' + c].style.fontSize = '11.5px'; });
+  refs.vCTL.textContent = st ? `State ${st.def.label}` + ([32, 0, 22].includes(st.id) && st.ir >>> 12 === 0 ? `  ·  BEN=${m.BEN}` : '') : 'ready';
+  // clear
+  Object.keys(refs).filter(k => k.startsWith('c_')).forEach(k => refs[k].classList.remove('active', 'loaded'));
+  refs.lit.innerHTML = ''; refs.tags.innerHTML = '';
+  refs.bus.setAttribute('stroke', '#1a1a1f'); refs.busA.setAttribute('fill', '#1a1a1f');
+  for (const k in refs.stubs) { const s = refs.stubs[k]; s.p.classList.remove('on'); s.t.classList.remove('on'); s.t.textContent = s.label; s.t.style.fill = ''; s.t.style.fontWeight = ''; s.p.style.stroke = ''; s.p.style.strokeWidth = ''; }
+  refs.vMEM.textContent = '';
+  document.querySelectorAll('.bit, .mbit').forEach(b => b.classList.remove('used'));
+
+  const L = st ? lights(st) : null; lit = L;
+  if (L) {
+    if (L.busColor) { refs.bus.setAttribute('stroke', COLORS[L.busColor]); refs.busA.setAttribute('fill', COLORS[L.busColor]); }
+    L.wires.forEach((c, id) => drawLit(refs.lit, id, c));
+    L.comps.forEach(id => refs['c_' + id] && refs['c_' + id].classList.add('active'));
+    L.loaded.forEach(id => { const r = refs['c_' + id]; if (r) { r.classList.remove('active'); r.classList.add('loaded'); } });
+    L.regR.forEach(k => { refs.rr[k].style.fill = '#c9dafa'; });
+    if (L.regW !== null) { const r = refs.rr[L.regW]; r.style.fill = '#ffd84d'; r.style.stroke = '#8a6d00'; r.style.strokeWidth = 2; refs.rv[L.regW].style.fontWeight = 700; }
+    L.bits.forEach(([hi, lo]) => { for (let b = lo; b <= hi; b++) document.querySelectorAll(`[data-b="${b}"]`).forEach(c => c.classList.add('used')); });
+    L.stubs.forEach((v, k) => { const s = refs.stubs[k]; s.t.textContent = v.t; s.t.style.fill = COLORS[v.c]; s.t.style.fontWeight = 700; s.p.style.stroke = COLORS[v.c]; s.p.style.strokeWidth = 2.6; });
+    L.tags.forEach(t => {
+      const w = t.t.length * 7.6 + 11, g = el('g', {}, refs.tags);
+      el('rect', { x:t.x - w / 2, y:t.y - 9, width:w, height:18, rx:4, fill:COLORS[t.c] }, g);
+      txt(t.t, t.x, t.y + 4.5, '', g);
+    });
+    if (st.sig['MIO.EN']) refs.vMEM.textContent = `M[${h(st.b.MAR)}] = ${h(st.a.mem.get(st.b.MAR) ?? 0)}`;
+    if (det) showSignalsOnDiagram(st);
+  }
+  renderPanel(st, m); renderPhases(st); renderTimeline(); renderRegs(st, m); renderMem(st, m); renderSignals(st); renderFsm();
+  syncButtons();
+}
+function syncButtons() {
+  const end = idx >= trace.steps.length - 1;
+  if ((end || instrBad) && document.activeElement === $('step')) $('step').blur();
+  $('step').disabled = end || instrBad;
+  $('back').disabled = idx < 0;
+  $('play').disabled = instrBad;
+  $('play').textContent = timer ? 'Pause' : end ? 'Play again' : 'Play';
+}
+function showSignalsOnDiagram(st) {
+  const s = st.sig;
+  const on = (k, t) => { const r = refs.stubs[k]; if (!r) return; r.p.classList.add('on'); r.t.classList.add('on'); r.t.textContent = t; };
+  ['LD.PC', 'LD.MAR', 'LD.MDR', 'LD.IR', 'LD.CC', 'LD.REG', 'GatePC', 'GateMARMUX', 'GateMDR', 'GateALU'].forEach(k => { if (s[k]) on(k, `${k}=1`); });
+  if (s['MIO.EN']) on('MEM', `MIO.EN=1, R.W=${s['R.W']}`);
+  if (s.GateALU) on('ALUK', `ALUK=${s.ALUK}`);
+  const addrUsed = (s.GateMARMUX && s.MARMUX === 'ADDER') || (s['LD.PC'] && s.PCMUX === 'ADDER');
+  if (s.GateMARMUX) on('MARMUX', s.MARMUX);
+  if (s['LD.PC']) on('PCMUX', s.PCMUX);
+  if (addrUsed) { on('ADDR1MUX', s.ADDR1MUX); on('ADDR2MUX', s.ADDR2MUX); }
+}
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function renderPanel(st) {
+  if (!st) {
+    $('stnum').textContent = 'Ready'; $('stcnt').textContent = `${trace.steps.length} clock cycles for this instruction`;
+    $('rtl').textContent = ''; $('rtlv').textContent = '';
+    $('say').textContent = (notice ? notice + ' ' : '') + 'Press Step (or the right arrow key). The instruction is sitting in memory at the address in PC.';
+    $('chg').innerHTML = '<div class="chg none">Nothing yet.</div>';
+    $('barRtl').textContent = 'Ready'; return;
+  }
+  $('stnum').textContent = 'State ' + st.def.label;
+  const last = idx === trace.steps.length - 1;
+  $('stcnt').innerHTML = `cycle ${idx + 1} of ${trace.steps.length}` + (last ? (st.def.stop ? '<span class="done stopped">Stopped</span>' : '<span class="done">Done</span>') : '');
+  const rtl = [...st.def.rtl]; if (st.def.acvSet && acvOn) rtl.push('set ACV'); if (st.def.acvChk && acvOn) rtl.push('[ACV]');
+  $('rtl').innerHTML = rtl.map(esc).join('<br>');
+  $('rtlv').innerHTML = [...st.def.val(st), ...(st.def.acvChk && acvOn ? ['ACV = 0, continue'] : [])].map(esc).join('<br>');
+  $('barRtl').textContent = `State ${st.def.label} (${st.def.ph.join(', ')}): ${rtl.join('; ')}`;
+  let say = typeof st.def.say === 'function' ? st.def.say(st) : st.def.say;
+  if (st.def.acvChk && acvOn) say += ' Control also checks the address for a violation here. ACV is always 0 in this applet.';
+  if (st.def.label.includes('†')) say += ' † This is the older LC-3 TRAP from our activity. States 28† and 30† are different from fetch states 28 and 30.';
+  if (last && !st.def.stop && st.id !== 0) say += ' This instruction is done. The next state is 18, which fetches the next instruction.';
+  $('say').textContent = say;
+  const ch = changes(st);
+  $('chg').innerHTML = ch.length ? ch.map(c => `<div class="chg">${c[0]}: ${c[1]} <span class="arrow">&rarr;</span> <b>${c[2]}</b></div>`).join('') : '<div class="chg none">No register changed.</div>';
+}
+const PHASES = ['FETCH', 'DECODE', 'EVALUATE ADDRESS', 'FETCH OPERANDS', 'EXECUTE', 'STORE RESULT'];
+function renderPhases(st) {
+  const used = new Set(trace.steps.flatMap(x => x.def.ph)), box = $('phases');
+  box.innerHTML = PHASES.map(p => `<span class="ph${st && st.def.ph.includes(p) ? ' on' : ''}${used.has(p) ? '' : ' unused'}">${p}</span>`).join('');
+}
+let tlTrace = null;
+function renderTimeline() {
+  const t = $('timeline');
+  if (tlTrace !== trace) {
+    tlTrace = trace;
+    t.innerHTML = '<span class="lbl">States:</span>';
+    trace.steps.forEach((s, k) => {
+      const b = document.createElement('button'); b.textContent = s.def.label; b.setAttribute('aria-label', `Go to state ${s.def.label}`);
+      b.onclick = () => { const first = idx < 0; stop(); notice = ''; idx = k; render(); if (first) dpIntoView(); };
+      t.appendChild(b);
+    });
+    if (!trace.steps[trace.steps.length - 1].def.stop) { const e = document.createElement('span'); e.className = 'lbl'; e.textContent = '→ 18'; e.style.marginLeft = '4px'; t.appendChild(e); }
+  }
+  t.querySelectorAll('.tick, button').forEach((b, k) => {
+    b.className = 'tick' + (k === idx ? ' now' : k < idx ? ' past' : '');
+    if (k === idx) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  });
+}
+function renderRegs(st, m) {
+  const box = $('regs'), ch = st ? new Set(changes(st).map(c => c[0])) : new Set();
+  if (!box.children.length) {
+    ['R0', 'R4', 'PC', 'IR', 'R1', 'R5', 'MAR', 'MDR', 'R2', 'R6', '', '', 'R3', 'R7', '', ''].forEach(n => {
+      const l = document.createElement('label'), i = document.createElement('input');
+      if (!n) { box.append(document.createElement('span'), document.createElement('span')); return; }
+      l.textContent = n; l.htmlFor = 'reg' + n; i.id = 'reg' + n; i.spellcheck = false;
+      if (n === 'IR' || n === 'MAR' || n === 'MDR') i.readOnly = true;
+      else i.onchange = () => editReg(n, i);
+      box.append(l, i);
+    });
+  }
+  ['PC', 'IR', 'MAR', 'MDR'].forEach(r => { const i = $('reg' + r); i.value = h(m[r]); i.classList.toggle('chg-now', ch.has(r)); });
+  m.R.forEach((v, k) => { const i = $('regR' + k); i.value = h(v); i.classList.toggle('chg-now', ch.has('R' + k)); });
+  document.querySelectorAll('input[name=cc]').forEach(r => { r.checked = !!m[r.value]; });
+}
+function parseVal(s, hexOnly) {
+  const t = s.trim().toUpperCase();
+  const m = /^(?:X|0X)([0-9A-F]{1,4})$/.exec(t);
+  if (m) return parseInt(m[1], 16);
+  if (hexOnly) return null;
+  const d = /^#?(-?\d+)$/.exec(t);
+  if (d && +d[1] >= -32768 && +d[1] <= 65535) return +d[1] & 0xFFFF;
+  return null;
+}
+const BADVAL = 'Use hex like x1234 or decimal like #5.';
+function restarted(what) { notice = `You changed ${what}, so the instruction restarted.`; stop(); rebuild(); }
+function editReg(n, i) {
+  const v = parseVal(i.value);
+  $('regmsg').textContent = v === null ? BADVAL : '';
+  if (v === null) { render(); return; }
+  i.value = h(v);
+  if (n === 'PC') init.PC = v; else init.R[+n.slice(1)] = v;
+  restarted(n);
+}
+const memNotes = () => ({ 0x0020:'GETC', 0x0021:'OUT', 0x0022:'PUTS', 0x0023:'IN', 0x0024:'PUTSP', 0x0025:'HALT' });
+let memSig = '', memRows = new Map();
+function renderMem(st, m) {
+  const notes = memNotes(), list = [...new Set([...m.mem.keys(), ...extraAddrs, ...traceAddrs])].sort((a, b) => a - b);
+  const sig = list.join() + '|' + trace.start.PC, t = $('mem');
+  if (sig !== memSig) {                     // rows stay put from cycle to cycle
+    memSig = sig; t.innerHTML = ''; memRows = new Map();
+    list.forEach(a => {
+      const r = document.createElement('tr');
+      const c1 = document.createElement('td'); c1.textContent = h(a);
+      const c2 = document.createElement('td'), i = document.createElement('input');
+      i.setAttribute('aria-label', 'Memory at ' + h(a)); i.spellcheck = false;
+      if (a === trace.start.PC) i.readOnly = true;
+      i.onchange = () => {
+        const v = parseVal(i.value);
+        $('memmsg').textContent = v === null ? BADVAL : '';
+        if (v === null) { render(); return; }
+        i.value = h(v); init.mem.set(a, v); restarted('M[' + h(a) + ']');
+      };
+      c2.appendChild(i);
+      const c3 = document.createElement('td'); c3.className = 'note'; c3.textContent = a === trace.start.PC ? 'this instruction' : notes[a] ? 'vector: ' + notes[a] : '';
+      r.append(c1, c2, c3); t.appendChild(r);
+      memRows.set(a, { r, i });
+    });
+  }
+  let focus = null;
+  list.forEach(a => {
+    const { r, i } = memRows.get(a), isMar = st && st.sig['MIO.EN'] && st.b.MAR === a;
+    r.className = isMar ? 'mar' : '';
+    if (document.activeElement !== i) i.value = h(m.mem.get(a) ?? 0);
+    if (isMar || (!focus && a === trace.start.PC)) focus = r;
+  });
+  if (focus) t.parentElement.scrollTop = Math.max(0, focus.offsetTop - 50);
+}
+function renderSignals(st) {
+  if (!$('optDetail').checked) return;
+  const s = st ? st.sig : {};
+  $('sig').innerHTML = SIGNAMES.map(n => {
+    let v = s[n], cls = 'off', text = '–';
+    if (SEL_ENC[n]) {
+      if (v !== undefined) { text = `${v} (${SEL_ENC[n][v]})`; cls = 'on'; }
+    } else if (n === 'MIO.EN') {
+      text = v ? 'YES (1)' : 'NO (0)'; cls = v !== undefined ? 'on' : 'off';
+    } else if (['LD.MAR', 'LD.MDR', 'LD.IR', 'LD.BEN', 'LD.REG', 'LD.CC', 'LD.PC', 'GatePC', 'GateMDR', 'GateALU', 'GateMARMUX'].includes(n)) {
+      text = v ? '1' : '0'; cls = v ? 'on' : 'off';
+    }
+    return `<tr class="${cls}"><td>${n}</td><td>${text}</td></tr>`;
+  }).join('');
+}
+
+/* ===== FSM map ===== */
+const FX = k => 12 + k * 72, FW = 66;
+const FN = {
+  18:[300,8], 33:[420,8], 28:[540,8], 30:[660,8],
+  1:[FX(0),150], 5:[FX(1),150], 9:[FX(2),150], 14:[FX(3),150], 2:[FX(4),150], 6:[FX(5),150], 10:[FX(6),150], 11:[FX(7),150], 7:[FX(8),150], 3:[FX(9),150],
+  0:[FX(10),150], 12:[FX(11),150], 4:[FX(12.5),150], 15:[FX(14),150],
+  17:[FX(6),205], 24:[FX(6),260], 26:[FX(6),315], 19:[FX(7),205], 29:[FX(7),260], 31:[FX(7),315],
+  22:[FX(10),205], 21:[FX(12),205], 20:[FX(13),205], T28:[FX(14),205], T30:[FX(14),260],
+  35:[FX(4.5),370], 25:[FX(4.5),425], 27:[FX(4.5),480], 23:[FX(8.5),370], 16:[FX(8.5),425],
+};
+const FT = { 18:'MAR<-PC, PC<-PC+1', 33:'[ACV]', 28:'MDR<-M', 30:'IR<-MDR', 1:'DR<-SR1+OP2', 5:'DR<-SR1&OP2', 9:'DR<-NOT(SR)', 14:'DR<-PC+off9', 2:'MAR<-PC+off9', 6:'MAR<-B+off6', 10:'MAR<-PC+off9', 11:'MAR<-PC+off9', 7:'MAR<-B+off6', 3:'MAR<-PC+off9',
+  0:'[BEN]', 12:'PC<-BaseR', 4:'[IR[11]]', 15:'MAR<-ZEXT', 17:'[ACV]', 24:'MDR<-M[MAR]', 26:'MAR<-MDR', 19:'[ACV]', 29:'MDR<-M[MAR]', 31:'MAR<-MDR', 22:'PC<-PC+off9', 21:'R7<-PC...off11', 20:'R7<-PC...BaseR', T28:'MDR<-M, R7<-PC', T30:'PC<-MDR', 35:'[ACV]', 25:'MDR<-M[MAR]', 27:'DR<-MDR', 23:'MDR<-SR', 16:'M[MAR]<-MDR' };
+const FOP = { 1:'ADD', 5:'AND', 9:'NOT', 14:'LEA', 2:'LD', 6:'LDR', 10:'LDI', 11:'STI', 7:'STR', 3:'ST', 0:'BR', 12:'JMP', 4:'JSR', 15:'TRAP' };
+const FEDGES = [[18,33],[33,28],[28,30],[0,22],[4,21],[4,20],[15,'T28'],['T28','T30'],[10,17],[17,24],[24,26],[11,19],[19,29],[29,31],[2,35],[6,35],[26,35],[35,25],[25,27],[3,23],[7,23],[31,23],[23,16]];
+const fsmRefs = { nodes:{}, edges:{} };
+function buildFsm() {
+  const g = $('fsm'), bx = id => { const [x, y] = FN[id]; return { x, y, cx:x + FW / 2, b:y + 42, w:(+id === 18 ? 96 : FW) }; };
+  FN[18][0] = 290;
+  const defs = el('defs', {}, g);
+  [['fa', '#9a9aa5'], ['fb', COLORS.data]].forEach(([id, fill]) => {
+    const m = el('marker', { id, viewBox:'0 0 10 10', refX:9, refY:5, markerWidth:8, markerHeight:8, orient:'auto', markerUnits:'userSpaceOnUse' }, defs);
+    el('path', { d:'M0 0L10 5L0 10z', fill }, m);
+  });
+  const edge = (a, b, d) => { const p = el('path', { d, class:'fe', 'marker-end':'url(#fa)' }, g); fsmRefs.edges[a + '-' + b] = p; };
+  FEDGES.forEach(([a, b]) => {
+    const A = bx(a), B = bx(b);
+    if (A.y === B.y) edge(a, b, `M${A.x + A.w} ${A.y + 21}L${B.x} ${B.y + 21}`);
+    else edge(a, b, `M${A.x + A.w / 2} ${A.b}L${B.x + B.w / 2} ${B.y}`);
+  });
+  edge(30, 32, `M${FN[30][0] + 32} 50L${FN[30][0] + 32} 62`);
+  Object.keys(FOP).forEach(k => {
+    const B = bx(k);
+    edge(32, k, `M530 104L530 122L${B.cx} 122L${B.cx} ${B.y}`);
+  });
+  const n32 = el('rect', { x:310, y:62, width:440, height:42, rx:8, class:'fn' }, g); fsmRefs.nodes[32] = n32;
+  txt('32', 530, 76, 'fid', g); txt('BEN<-IR[11]&N + IR[10]&Z + IR[9]&P      [IR[15:12]]', 530, 92, 'ftx', g);
+  Object.keys(FN).forEach(id => {
+    const B = bx(id);
+    fsmRefs.nodes[id] = el('rect', { x:B.x, y:B.y, width:B.w, height:42, rx:8, class:'fn' + (ST[id].acv ? ' acv' : '') }, g);
+    txt(ST[id].label, B.x + B.w / 2, B.y + 15, 'fid', g);
+    const lbl = txt(FT[id], B.x + B.w / 2, B.y + 31, 'ftx', g, { textLength:Math.min(FT[id].length * 6.1, B.w - 5), lengthAdjust:'spacingAndGlyphs' });
+    if (+id === 23) fsmRefs.t23 = lbl;
+    if (FOP[id]) txt(FOP[id], B.cx, B.y - 5, 'fop', g, { dx:FOP[id].length * 3.5 + 6 });
+  });
+}
+function renderFsm() {
+  if (!$('optDetail').checked) return;
+  const seen = trace.steps.slice(0, idx + 1).map(s => s.id);
+  for (const id in fsmRefs.nodes) { const n = fsmRefs.nodes[id]; n.setAttribute('class', 'fn' + (ST[id].acv && !acvOn ? ' dim' : '')); }
+  for (const k in fsmRefs.edges) { const e = fsmRefs.edges[k]; e.setAttribute('class', 'fe'); e.setAttribute('marker-end', 'url(#fa)'); }
+  fsmRefs.t23.textContent = acvOn ? 'MDR<-SR [ACV]' : 'MDR<-SR';
+  const off = seen.find(id => !fsmRefs.nodes[id]);
+  $('fsmstop').hidden = off === undefined;
+  $('fsmstop').textContent = off === undefined ? '' : `State ${off} is not on this map. The applet stops there.`;
+  seen.forEach((id, k) => {
+    if (fsmRefs.nodes[id]) fsmRefs.nodes[id].setAttribute('class', 'fn ' + (k === seen.length - 1 ? 'now' : 'past'));
+    if (k) {
+      let a = seen[k - 1], path = [[a, id]];
+      if (!acvOn) {                         // the hidden ACV state still sits on the map
+        if (a === 18 && id === 28) path = [[18, 33], [33, 28]];
+        if ((a === 2 || a === 6 || a === 26) && id === 25) path = [[a, 35], [35, 25]];
+        if (a === 10 && id === 24) path = [[10, 17], [17, 24]];
+        if (a === 11 && id === 29) path = [[11, 19], [19, 29]];
+      }
+      path.forEach(([p, q]) => { const e = fsmRefs.edges[p + '-' + q]; if (e) { e.setAttribute('class', 'fe past'); e.setAttribute('marker-end', 'url(#fb)'); } });
+    }
+  });
+}
+
+/* ===== Controls ===== */
+function stop() { if (timer) { clearInterval(timer); timer = null; syncButtons(); } }
+function stepF() { notice = ''; if (idx < trace.steps.length - 1) { idx++; render(); } if (idx >= trace.steps.length - 1) stop(); }
+/* While typing (quiet), wait for a pause before showing an error. */
+function setInstr(src, quiet) {
+  clearTimeout(errTimer);
+  let w;
+  try { w = assemble(src); } catch (e) {
+    instrBad = true; stop(); syncButtons();
+    const show = () => {
+      $('instr').classList.add('bad'); $('top').classList.add('stale');
+      $('err').textContent = `${e.message} Still showing the last valid instruction.`; $('hint').hidden = true;
+    };
+    if (quiet) errTimer = setTimeout(show, 700); else show();
+    return false;
+  }
+  const same = w === word && !instrBad;
+  word = w; instrBad = false;
+  $('instr').classList.remove('bad'); $('top').classList.remove('stale'); $('err').textContent = ''; $('hint').hidden = false;
+  if (same) { syncButtons(); return true; }
+  notice = ''; stop(); rebuild();
+  return true;
+}
+function openDetail() {
+  if (!$('optDetail').checked) { $('optDetail').checked = true; $('optDetail').onchange(); }
+  $('detail').scrollIntoView({ behavior:reduced() ? 'auto' : 'smooth' });
+}
+function setup() {
+  buildDatapath(); buildFsm();
+  const sel = $('preset');
+  PRESETS.forEach(([g, list]) => {
+    const og = document.createElement('optgroup'); og.label = g;
+    list.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; og.appendChild(o); });
+    sel.appendChild(og);
+  });
+  sel.onchange = () => { $('instr').value = sel.value; setInstr(sel.value); sel.blur(); };
+  $('instr').value = sel.value;
+  $('instr').oninput = () => {
+    setInstr($('instr').value, true);
+    const match = [...sel.options].findIndex(o => o.value === $('instr').value.trim());
+    sel.selectedIndex = match;
+  };
+  $('instr').onkeydown = e => { if (e.key === 'Enter' && setInstr($('instr').value)) $('step').focus(); };
+  $('instr').onblur = () => { if (instrBad) setInstr($('instr').value); };
+  $('step').onclick = () => { const first = idx < 0; stop(); stepF(); if (first) dpIntoView(); };
+  $('back').onclick = () => { stop(); if (idx >= 0) { idx--; render(); } };
+  $('reset').onclick = () => { stop(); notice = ''; idx = -1; render(); };
+  const startTimer = () => { timer = setInterval(stepF, +$('speed').value); };
+  $('play').onclick = () => {
+    if (timer) { stop(); return; }
+    const end = idx >= trace.steps.length - 1, first = idx < 0 || end;
+    if (end) { idx = -1; render(); }
+    startTimer(); stepF(); syncButtons();     // the timer exists first, so a last step can stop it
+    if (first) dpIntoView();
+  };
+  $('speed').onchange = () => { if (timer) { clearInterval(timer); startTimer(); } $('speed').blur(); };
+  $('optDetail').onchange = () => { const on = $('optDetail').checked; document.body.classList.toggle('details', on); $('jump').hidden = !on; render(); };
+  $('optAcv').onchange = () => { acvOn = $('optAcv').checked; notice = 'The list of states changed, so the instruction restarted.'; stop(); rebuild(); };
+  document.querySelectorAll('input[name=cc]').forEach(r => { r.onchange = () => { init.N = +(r.value === 'N'); init.Z = +(r.value === 'Z'); init.P = +(r.value === 'P'); restarted('the condition codes'); }; });
+  $('memaddb').onclick = () => {
+    const v = parseVal($('memnew').value, true);
+    $('memmsg').textContent = v === null ? 'Use hex for the address, like x4000.' : '';
+    if (v === null) return;
+    extraAddrs.add(v); $('memnew').value = ''; render();
+  };
+  $('memnew').onkeydown = e => { if (e.key === 'Enter') $('memaddb').click(); };
+  $('restore').onclick = () => { stop(); init = initMachine(); extraAddrs = new Set(); rebuild(); };
+  refs.c_CONTROL.addEventListener('click', openDetail);
+  refs.c_CONTROL.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(); } });
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target, tag = t.tagName, checkbox = tag === 'INPUT' && t.type === 'checkbox';
+    if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && !checkbox)) return;   // these use the keys themselves
+    const go = f => { e.preventDefault(); f(); };
+    if (e.key === 'ArrowRight') go(() => $('step').click());
+    if (e.key === 'ArrowLeft') go(() => $('back').click());
+    if (e.key === 'Home') go(() => $('reset').click());
+    if (e.key === 'End') go(() => { stop(); notice = ''; idx = trace.steps.length - 1; render(); });
+    if (e.key === ' ' && !checkbox && !t.closest('button, a, [role=button]')) go(() => $('step').click());
+  });
+  new ResizeObserver(() => document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px')).observe($('bar'));
+  acvOn = $('optAcv').checked;
+  rebuild();
+  $('optDetail').onchange();
+}
+setup();
+</script>
+</body>
+</html>
