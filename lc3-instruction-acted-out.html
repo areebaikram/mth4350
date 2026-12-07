@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LC-3: One Instruction, Acted Out</title>
+<style>
+  :root {
+    --ink: #2d2a32; --muted: #7a7266; --paper: #fffdf8;
+    --addr: #7b3fc4; --data: #1f6fd1; --op: #d9730d; --dr: #2f9e44; --sr1: #d6336c;
+    --mode: #b7791f; --unused: #868e96; --sr2: #0c8599;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 40%, #fffaf1 0%, #f4ead7 80%); color: var(--ink); font-family: var(--sans); overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 22px 0; font-size: 18px; }
+  #badge { font-family: var(--mono); font-size: 21px; font-weight: 700; color: var(--mode); min-width: 300px; letter-spacing: .03em; }
+  #counter { color: var(--muted); font-size: 16px; margin-left: auto; }
+  button { background: #fffdf8; color: var(--ink); border: 1.5px solid #c9b895; border-radius: 8px; font: 600 17px var(--sans); padding: 7px 16px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #f6ecd8; }
+  button:disabled { opacity: .35; cursor: default; }
+  #play { min-width: 118px; }
+  #play.on { background: #fff1d6; border-color: var(--mode); }
+  #next { background: #2d2a32; color: #fffdf8; border-color: #2d2a32; }
+  #next:hover:not(:disabled) { background: #48434f; }
+  #stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
+  svg#dp { width: 100%; height: 100%; display: block; }
+  #cap { min-height: 2.9em; padding: 4px 40px 18px; text-align: center; font-size: clamp(18px, 2.6vh, 32px); line-height: 1.35; }
+  #cap.in { animation: capin .6s ease-out; }
+  @keyframes capin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .a { color: var(--addr); font-family: var(--mono); font-weight: 700; }
+  .d { color: var(--data); font-family: var(--mono); font-weight: 700; }
+  .k { color: var(--mode); font-weight: 700; }
+
+  /* SVG */
+  svg text { font-family: var(--sans); }   /* text color comes from the svg's fill attribute, so a text's own fill= can override it */
+  .s { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+  .box { fill: var(--paper); }
+  .head { fill: var(--paper); }
+  .f { fill: var(--ink); }
+  .road { stroke: #dcc9a2; stroke-width: 28; stroke-linecap: square; }
+  .roadline { fill: none; stroke: #fffdf8; stroke-width: 3; stroke-dasharray: 14 12; }
+  .name { font-size: 30px; font-weight: 700; }
+  .small { font-size: 18px; fill: var(--muted); }
+  .val { font-family: var(--mono); font-size: 30px; font-weight: 700; text-anchor: middle; }
+  .va { fill: var(--addr); }
+  .vd { fill: var(--data); }
+  .row { font-family: var(--mono); font-size: 24px; }
+  .door { fill: #c08a4f; stroke: #6b4a26; stroke-width: 2; }
+  .glab { font-size: 19px; font-weight: 700; fill: #8a6236; }
+  .glow { filter: drop-shadow(0 0 7px var(--gc, #e0a800)) drop-shadow(0 0 2px var(--gc, #e0a800)); }
+  .tok text { font-family: var(--mono); font-size: 26px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .bub text { font-size: 27px; font-weight: 800; }
+  .mono { font-family: var(--mono); }
+</style>
+</head>
+<body>
+<header>
+  <span id="badge"></span>
+  <span id="counter"></span>
+  <button id="restart" title="Home">⏮ Start over</button>
+  <button id="back" title="Left arrow">◀ Back</button>
+  <button id="replay" title="R">Replay scene</button>
+  <button id="play" title="Space">▶ Play</button>
+  <button id="next" title="Right arrow">Next ▶</button>
+</header>
+<div id="stage"><svg id="dp" fill="#2d2a32" viewBox="0 0 1920 1060" preserveAspectRatio="xMidYMid meet"></svg></div>
+<div id="cap"></div>
+
+<script>
+"use strict";
+const C = { addr:'#7b3fc4', data:'#1f6fd1', op:'#d9730d', dr:'#2f9e44', sr1:'#d6336c', mode:'#b7791f', unused:'#868e96', sr2:'#0c8599', ink:'#2d2a32', gold:'#e0a800', wood:'#d9b98a', woodDk:'#8a6236' };
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('dp');
+const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HOLD_MS = 2500;   // Play: pause after each scene so the caption can be read
+
+// ---------- tiny SVG builders ----------
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, cls, attrs) {
+  const t = el('text', Object.assign({ x, y, class: cls || '' }, attrs || {}), parent);
+  t.textContent = s; return t;
+}
+function box(p, x, y, w, h, extra) { return el('rect', Object.assign({ x, y, width: w, height: h, rx: 9, class: 's box' }, extra || {}), p); }
+function wire(p, pts, arrow = true) {
+  el('path', { d: 'M' + pts.map(q => q.join(',')).join('L'), class: 's' }, p);
+  if (arrow) {
+    const [x1, y1] = pts[pts.length - 2], [x2, y2] = pts[pts.length - 1];
+    const a = Math.atan2(y2 - y1, x2 - x1), L = 13, W = 6.5;
+    const bx = x2 - L * Math.cos(a), by = y2 - L * Math.sin(a);
+    const pt = (dx, dy) => (bx + dx).toFixed(1) + ',' + (by + dy).toFixed(1);
+    el('polygon', { points: `${x2},${y2} ${pt(-W * Math.sin(a), W * Math.cos(a))} ${pt(W * Math.sin(a), -W * Math.cos(a))}`, class: 'f' }, p);
+  }
+}
+function lighten(hex, a) { // opaque pale tint of a color (so a glow never shows through)
+  const n = parseInt(hex.slice(1), 16), m = v => Math.round(255 - (255 - v) * a);
+  return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`;
+}
+function group(id) { return el('g', { id, opacity: 0 }, svg); }
+function $(id) { return document.getElementById(id); }
+// a single register (PC, MAR, MDR, IR): ONE cubby in a little wooden frame, same style as the register file's cubbies
+const CUB_W = 124, CUB_H = 70, CUB_PAD = 7;
+function cubby1(p, id, cx, top, name, valId, valCls) {
+  const g = el('g', { id: id + 'G' }, p);
+  el('rect', { x: cx - CUB_W / 2 - CUB_PAD, y: top - CUB_PAD, width: CUB_W + 2 * CUB_PAD, height: CUB_H + 2 * CUB_PAD, rx: 11, class: 's', style: `fill:${C.wood}` }, g);
+  el('rect', { id, x: cx - CUB_W / 2, y: top, width: CUB_W, height: CUB_H, rx: 7, class: 's', style: 'fill:#f6ead2;stroke-width:2' }, g);
+  txt(g, cx - CUB_W / 2 + 9, top + 23, name, '', { 'font-size': 21, 'font-weight': 800, fill: C.woodDk });
+  txt(g, cx, top + 57, '', 'row ' + valCls, { id: valId, 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 700 });
+  return g;
+}
+
+// ---------- stick figures: the PEOPLE (director, courier, librarian, ALU operator) ----------
+// Local coordinates: feet at (0,0), head center at (0,-88). Limbs are lines whose end points we move.
+const FIGS = {};
+function makeFig(parent, x, y, o = {}) {
+  const s = o.s || 1, sw = 3.6 / s;
+  const g = el('g', { transform: `translate(${x},${y}) scale(${s})` }, parent);
+  const inner = el('g', {}, g);
+  const L = (x2, y2, x1, y1) => { const l = el('line', { x1, y1, x2, y2, class: 's' }, inner); l.style.strokeWidth = sw; return l; };
+  const F = { g, inner, x, y, s };
+  F.ll = L(-13, 0, 0, -36); F.rl = L(13, 0, 0, -36);
+  F.body = L(0, -36, 0, -74);
+  F.la = L(-20, -38, 0, -64); F.ra = L(20, -38, 0, -64);
+  const head = el('circle', { cx: 0, cy: -88, r: 14, class: 's head' }, inner); head.style.strokeWidth = sw;
+  const ex = (o.face || 0) * 2.5;
+  F.head = head; F.ex = ex;
+  el('circle', { cx: -5 + ex, cy: -90, r: 2, class: 'f' }, inner); el('circle', { cx: 5 + ex, cy: -90, r: 2, class: 'f' }, inner);
+  const sm = el('path', { d: `M${-5.5 + ex},-83 Q${ex},-78.5 ${5.5 + ex},-83`, class: 's' }, inner); sm.style.strokeWidth = sw * .6;
+  F.def = { la: o.la || [-20, -38], ra: o.ra || [20, -38], ll: [-13, 0], rl: [13, 0] };
+  F.get = part => [+F[part].getAttribute('x2'), +F[part].getAttribute('y2')];
+  F.set = (part, p) => { F[part].setAttribute('x2', p[0]); F[part].setAttribute('y2', p[1]); if (F.after) F.after(); };
+  F.reset = () => { for (const k in F.def) F.set(k, F.def[k]); inner.removeAttribute('transform'); };
+  F.sw = sw;
+  F.reset();
+  if (o.id) FIGS[o.id] = F;
+  return F;
+}
+function accLine(F, x1, y1, x2, y2, w = 1, color) { const l = el('line', { x1, y1, x2, y2, class: 's' }, F.inner); l.style.strokeWidth = F.sw * w; if (color) l.style.stroke = color; return l; }
+function dressCourier(F) { // orange cap with a brim
+  el('path', { d: 'M-15,-95 Q0,-114 15,-95 Z', class: 's', style: `fill:#e8590c;stroke-width:${F.sw * .7}` }, F.inner);
+  accLine(F, 10, -96, 24, -96, .8, '#e8590c');
+}
+function dressDirector(F) { // top hat + megaphone in the right hand (follows the hand)
+  el('rect', { x: -12, y: -112, width: 24, height: 14, class: 's', style: `fill:${C.ink};stroke-width:${F.sw * .6}` }, F.inner);
+  accLine(F, -18, -100, 18, -100, .9);
+  const mega = el('g', {}, F.inner);
+  el('rect', { x: -7, y: -4, width: 9, height: 8, rx: 2, class: 'f' }, mega);
+  el('path', { d: 'M0,-5 L38,-17 L38,17 L0,5 Z', class: 's', style: `fill:#e8590c;stroke-width:${F.sw * .7}` }, mega);
+  el('ellipse', { cx: 38, cy: 0, rx: 4.5, ry: 17, class: 's', style: `fill:#ffd8a8;stroke-width:${F.sw * .7}` }, mega);
+  F.after = () => { // megaphone hangs down at rest, points out from the mouth when the hand is up
+    const [hx, hy] = F.get('ra'); const t = Math.max(0, Math.min(1, (-44 - hy) / 42));
+    mega.setAttribute('transform', `translate(${hx},${hy}) rotate(${55 - 75 * t})`);
+  };
+  F.after();
+}
+function topWear(F, color) { // a simple filled top over the stick torso; the arms come out of its sides
+  const t = el('g', {}, F.inner); F.inner.insertBefore(t, F.head);
+  el('path', { d: 'M-10,-73 Q0,-76 10,-73 L13,-37 Q0,-34 -13,-37 Z', class: 's', style: `fill:${color};stroke-width:${F.sw * .6}` }, t);
+  return t;
+}
+function dressLibrarian(F) { // a cozy cardigan + round glasses
+  const t = topWear(F, '#c0505e');
+  el('path', { d: 'M-6,-74 L0,-62 L6,-74', class: 's', style: `fill:#fff4e6;stroke-width:${F.sw * .45}` }, t);   // V-neck
+  el('line', { x1: 0, y1: -62, x2: 0, y2: -36, stroke: '#7a2833', 'stroke-width': F.sw * .45 }, t);
+  [-56, -48, -40].forEach(y => el('circle', { cx: 2.6, cy: y, r: 1.6, fill: '#fff4e6' }, t));               // buttons
+  const ex = F.ex, gl = { fill: '#d0ebff', 'fill-opacity': .35, stroke: C.ink, 'stroke-width': F.sw * .5 };
+  el('circle', Object.assign({ cx: ex - 6.3, cy: -89.5, r: 5 }, gl), F.inner);
+  el('circle', Object.assign({ cx: ex + 6.3, cy: -89.5, r: 5 }, gl), F.inner);
+  el('path', { d: `M${ex - 1.3},-90 Q${ex},-92.5 ${ex + 1.3},-90`, fill: 'none', stroke: C.ink, 'stroke-width': F.sw * .5 }, F.inner);   // bridge
+}
+function dressOperator(F) { // a plain colored shirt with a little collar
+  const t = topWear(F, '#3bc9a0');
+  el('path', { d: 'M-7,-74 L0,-67 L-2,-62 Z M7,-74 L0,-67 L2,-62 Z', fill: '#ffffff', stroke: C.ink, 'stroke-width': F.sw * .4, 'stroke-linejoin': 'round' }, t);
+}
+
+// ---------- speech bubbles ----------
+const BUBS = {};
+function makeBubble(parent, id, x, y, tip, minW = 0) { // x,y = top-left of the bubble; tip = point the tail aims at
+  const g = el('g', { class: 'bub', opacity: 0 }, parent);
+  const tail = el('polygon', { fill: '#fffdf8', stroke: C.ink, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, g);
+  const r = el('rect', { x, y, height: 56, rx: 16, fill: '#fffdf8', stroke: C.ink, 'stroke-width': 2.6 }, g);
+  const cover = el('polygon', { fill: '#fffdf8' }, g);
+  const t = txt(g, x + 18, y + 38, '', '');
+  BUBS[id] = { g, r, t, x, y, tip, minW, tail, cover };
+}
+function bubbleText(id, s) {
+  const B = BUBS[id]; B.t.textContent = s;
+  const w = Math.max(B.minW, (s ? B.t.getComputedTextLength() : 0) + 36);
+  B.r.setAttribute('width', w);
+  const by = B.y + 56, cx = Math.min(Math.max(B.tip[0], B.x + 30), B.x + w - 30);
+  B.tail.setAttribute('points', `${cx - 14},${by - 1} ${cx + 14},${by - 1} ${B.tip[0]},${B.tip[1]}`);
+  B.cover.setAttribute('points', `${cx - 12},${by - 2.5} ${cx + 12},${by - 2.5} ${cx},${by + 4}`);
+}
+
+// ---------- layout constants ----------
+const BUS_TOP = 110, BUS_BOT = 690, BUS_L = 110, BUS_R = 1700;
+const STUB = { PC: 990, MAR: 420, MDR: 780, IR: 610, ALU: 1410, REG: 1410 };
+const CS = 1.3, HX = 100, HY = -34;             // courier scale; where the card he holds is centered (relative to his body)
+const GRIP = 58;                                 // the hand grips the card's near edge, GRIP px from its center
+const HOME = [BUS_L, 600];
+// register file: 2 rows of 4 cubbies
+const cubX = i => 1196 + (i % 4) * 112, cubY = i => 222 + Math.floor(i / 4) * 88;
+const cubC = i => [cubX(i) + 50, cubY(i) + 52];
+// memory: rows of the cabinet (side view: drawers pull out to the right)
+const drwY = i => 898 + i * 38;
+const drwC = i => drwY(i) + 17;
+const CAB_R = 980, DRAW_OUT = 190;
+const REG0 = ['x0000', 'x0005', 'x000A', 'x0000', 'x0000', 'x0000', 'x0000', 'x0000'];
+const MEM = [['x3000', 'x1642'], ['x3001', 'x5020'], ['x3002', 'x1021'], ['x3003', 'xF025']];
+// ALU calculator
+const AX = 1240, AY = 440, AW = 340, AH = 200;
+// odometer (+1)
+const OX = 610, OY = 186;
+const HGX = 1420, HGY = 800;  // hourglass (memory is slow)
+// the single registers: center x, cubby top, and where their value card sits
+const PCX = 990, PCT = 186, MARX = 420, MART = 749, MDRX = 780, MDRT = 749, IRX = 610, IRT = 523;
+const VAL = (cx, top) => [cx, top + 48];
+// librarian (memory's read circuitry), her step stool, and the ready bell
+const LBX = 1240, LBY = 1012, LBS = 1.3, BELLX = 1288, BELLY = 965;
+// the PC pointer: dashed arrow from the PC cubby to a drawer
+const PTR_X = 1150;
+// ALU operator
+const OPX = 1602, OPY = 672, OPS = 1.5;
+// LOGIC seesaw (condition codes)
+const SSX = 1795, SSY = 300;
+
+// title
+let g = group('g-title');
+txt(g, 960, 400, 'One instruction, acted out', '', { 'text-anchor': 'middle', 'font-size': 70, 'font-weight': 300 });
+txt(g, 960, 466, 'the LC-3 datapath, starring a director, a courier, a librarian, and an ALU operator (plus the props)', '', { 'text-anchor': 'middle', 'font-size': 28, fill: '#7a7266' });
+{
+  const t2 = makeFig(g, 660, 780, { s: 1.7, face: 1, la: [-26, -96], ra: [14, -86] }); dressDirector(t2);
+  const t1 = makeFig(g, 860, 780, { s: 1.7, face: 1, la: [-26, -96], ra: [26, -96] }); dressCourier(t1);
+  const t3 = makeFig(g, 1060, 780, { s: 1.7, face: -1, la: [-26, -96], ra: [26, -96] }); dressLibrarian(t3);
+  const t4 = makeFig(g, 1260, 780, { s: 1.7, face: -1, la: [-26, -96], ra: [26, -96] }); dressOperator(t4);
+}
+
+// THE PC POINTER (bottom layer, so it passes behind an open drawer and under the bus road):
+// a dashed "points to" arrow from the PC cubby to the drawer whose address the PC holds. Not a wire.
+g = group('g-ptr');
+const ptrPath = el('path', { fill: 'none', stroke: C.addr, 'stroke-width': 2.6, 'stroke-dasharray': '9 7', 'stroke-linecap': 'round', opacity: .8 }, g);
+const ptrHead = el('polygon', { fill: C.addr, opacity: .8 }, g);
+const ptrDot = el('circle', { cx: PCX + CUB_W / 2 + CUB_PAD, cy: PCT + 38, r: 4.5, fill: C.addr }, g);
+txt(g, PTR_X + 12, 760, 'PC holds this address', '', { 'font-size': 18, 'font-style': 'italic', 'font-weight': 700, fill: C.addr, opacity: .85 });
+txt(g, PTR_X + 12, 782, '(a pointer, not a wire)', '', { 'font-size': 18, 'font-style': 'italic', fill: C.addr, opacity: .85 });
+function pointer(yEnd) { // redraw the pointer so its tip lands on the drawer front at height yEnd
+  const x0 = PCX + CUB_W / 2 + CUB_PAD, y0 = PCT + 38, xt = 1006;
+  ptrPath.setAttribute('d', `M${x0},${y0} C${PTR_X},${y0} ${PTR_X},${y0} ${PTR_X},${y0 + 70} L${PTR_X},${yEnd - 60} C${PTR_X},${yEnd} ${PTR_X},${yEnd} ${xt + 14},${yEnd}`);
+  ptrHead.setAttribute('points', `${xt},${yEnd} ${xt + 16},${yEnd - 7} ${xt + 16},${yEnd + 7}`);
+}
+
+// MEMORY: a cabinet seen from the side; each row is a drawer that slides out to the right
+g = group('g-mem');
+const cabG = el('g', { id: 'cabG' }, g);
+const trays = [];
+MEM.forEach(([a, v], i) => { // drawer insides (behind the cabinet side until pulled out)
+  const tg = el('g', { id: 'tray' + i }, cabG);
+  const px = 868, py = drwY(i) - 12;
+  el('rect', { x: px, y: py, width: 84, height: 30, rx: 3, fill: '#ffffff', stroke: '#b9ad97', 'stroke-width': 1.5, class: 'fade' }, tg);
+  txt(tg, px + 42, py + 21, v, 'mono', { 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: C.data });
+  el('rect', { x: 790, y: drwY(i), width: 190, height: 34, class: 's', style: 'fill:#e9cf9f;stroke-width:2' }, tg);
+  trays.push(tg);
+});
+el('rect', { x: 280, y: 850, width: 700, height: 202, rx: 10, class: 's', id: 'cab', style: `fill:${C.wood}` }, cabG);
+el('rect', { x: 296, y: 1052, width: 30, height: 7, rx: 2, class: 'f', fill: C.woodDk, style: `fill:${C.woodDk}` }, cabG);
+el('rect', { x: 934, y: 1052, width: 30, height: 7, rx: 2, class: 'f', fill: C.woodDk, style: `fill:${C.woodDk}` }, cabG);
+txt(cabG, 630, 881, 'MEMORY', 'name', { 'text-anchor': 'middle', 'font-size': 28, 'letter-spacing': 3 });
+MEM.forEach(([a, v], i) => {
+  el('rect', { x: 296, y: drwY(i), width: 668, height: 34, rx: 5, class: 's', id: 'drect' + i, style: 'fill:#f6ead2;stroke-width:2', 'data-fill': '#f6ead2' }, cabG);
+  txt(cabG, 312, drwC(i) + 8, a, 'row va', { 'font-weight': 700 });
+  txt(cabG, 430, drwC(i) + 8, '→', 'row', { fill: '#b9ad97' });
+  txt(cabG, 480, drwC(i) + 8, v, 'row vd');
+});
+MEM.forEach(([a, v], i) => { // drawer fronts + knobs, on the right edge
+  const fg = el('g', { id: 'front' + i }, cabG);
+  el('rect', { x: 974, y: drwY(i) - 2, width: 14, height: 38, rx: 3, class: 's', style: `fill:${C.woodDk};stroke-width:2` }, fg);
+  el('circle', { cx: 995, cy: drwC(i), r: 5.5, class: 's', style: 'fill:#e0a800;stroke-width:2' }, fg);
+});
+// the librarian = memory's read circuitry: finds the drawer (slowly), then rings the "ready" bell (R = 1)
+const stoolG = el('g', { id: 'stoolG' }, g);  // her step stool
+el('rect', { x: LBX - 30, y: LBY, width: 60, height: 10, rx: 3, class: 's', style: `fill:${C.wood};stroke-width:2` }, stoolG);
+el('line', { x1: LBX - 22, y1: LBY + 10, x2: LBX - 26, y2: 1054, class: 's', style: `stroke:${C.woodDk};stroke-width:3` }, stoolG);
+el('line', { x1: LBX + 22, y1: LBY + 10, x2: LBX + 26, y2: 1054, class: 's', style: `stroke:${C.woodDk};stroke-width:3` }, stoolG);
+el('line', { x1: LBX - 24, y1: 1034, x2: LBX + 24, y2: 1034, class: 's', style: `stroke:${C.woodDk};stroke-width:2` }, stoolG);
+const LIB = makeFig(g, LBX, LBY, { id: 'lib', s: LBS, face: -1, la: [-20, -38], ra: [20, -38] });
+dressLibrarian(LIB);
+const bellG = el('g', { id: 'bellG' }, g);   // a little table with a desk bell
+el('rect', { x: BELLX - 30, y: BELLY, width: 64, height: 7, rx: 2, class: 's', style: `fill:${C.wood};stroke-width:2` }, bellG);
+el('line', { x1: BELLX - 22, y1: BELLY + 7, x2: BELLX - 24, y2: 1054, class: 's', style: `stroke:${C.woodDk};stroke-width:3` }, bellG);
+el('line', { x1: BELLX + 26, y1: BELLY + 7, x2: BELLX + 28, y2: 1054, class: 's', style: `stroke:${C.woodDk};stroke-width:3` }, bellG);
+const bellTop = el('g', { id: 'bellTop' }, bellG);   // a service (desk) bell: base, small dome, plunger button on top
+const BELL_BTN = BELLY - 27;                           // top of the plunger button
+el('rect', { x: BELLX - 15, y: BELLY - 6, width: 30, height: 6, rx: 2, class: 's', style: 'fill:#343a40;stroke-width:1.6' }, bellTop);
+el('path', { d: `M${BELLX - 11},${BELLY - 6} A11,11 0 0 1 ${BELLX + 11},${BELLY - 6} Z`, class: 's', style: 'fill:#ffd43b;stroke-width:2' }, bellTop);
+el('path', { d: `M${BELLX - 6},${BELLY - 10} A6,6 0 0 1 ${BELLX - 2},${BELLY - 14}`, fill: 'none', stroke: '#fff9db', 'stroke-width': 2, 'stroke-linecap': 'round' }, bellTop);  // shine
+const bellBtn = el('g', {}, bellTop);
+el('line', { x1: BELLX, y1: BELLY - 17, x2: BELLX, y2: BELL_BTN + 3, stroke: C.ink, 'stroke-width': 2.4 }, bellBtn);              // plunger
+el('rect', { x: BELLX - 5, y: BELL_BTN, width: 10, height: 4, rx: 2, class: 's', style: 'fill:#495057;stroke-width:1.4' }, bellBtn);  // button
+txt(bellG, BELLX + 44, BELLY - 6, 'R = 1 (ready)', '', { 'font-size': 22, 'font-weight': 800, fill: C.mode });
+const dingG = el('g', { id: 'ding', class: 'nodraw', opacity: 0 }, g);  // the "ding!" lines (only when she rings)
+[-1, 1].forEach(sx => [0, 1].forEach(k => el('path', { d: `M${BELLX + sx * (17 + k * 8)},${BELLY - 26 - k * 4} q${sx * 6},${7 + k * 2} 0,${15 + k * 4}`, fill: 'none', stroke: '#e8590c', 'stroke-width': 3, 'stroke-linecap': 'round' }, dingG)));
+txt(dingG, BELLX + 50, BELLY - 40, 'ding!', '', { 'font-size': 24, 'font-style': 'italic', 'font-weight': 800, fill: '#e8590c' });
+makeBubble(g, 'lib', LBX + 22, 812, [LBX + 10, 876]);
+const waitG = el('g', { id: 'wait', class: 'nodraw', opacity: 0 }, g);  // the hourglass: memory is slow
+const hy = y => HGY + y - 946;  // (drawing coordinates were made for top = 946)
+el('rect', { x: HGX - 32, y: hy(946), width: 64, height: 9, rx: 3, fill: C.woodDk }, waitG);
+el('rect', { x: HGX - 32, y: hy(1035), width: 64, height: 9, rx: 3, fill: C.woodDk }, waitG);
+el('path', { d: `M${HGX - 24},${hy(955)} L${HGX + 24},${hy(955)} L${HGX + 4},${hy(995)} L${HGX + 24},${hy(1035)} L${HGX - 24},${hy(1035)} L${HGX - 4},${hy(995)} Z`, fill: '#eef6fb', stroke: C.ink, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, waitG);
+const sandTop = el('polygon', { fill: '#e0a800' }, waitG);
+const sandBot = el('polygon', { fill: '#e0a800' }, waitG);
+const sandFall = el('line', { x1: HGX, y1: hy(995), x2: HGX, y2: hy(1030), stroke: '#e0a800', 'stroke-width': 2.5, opacity: 0 }, waitG);
+txt(waitG, HGX + 44, hy(1004), 'waiting…', '', { 'font-size': 28, 'font-style': 'italic', 'font-weight': 600, fill: C.sr1 });
+function sand(f) { // f = fraction of sand still on top
+  sandTop.setAttribute('points', `${HGX - 2 - 18 * f},${hy(993 - 33 * f)} ${HGX + 2 + 18 * f},${hy(993 - 33 * f)} ${HGX + 2},${hy(993)} ${HGX - 2},${hy(993)}`);
+  const h = 2 + 28 * (1 - f), w = 4 + 18 * (1 - f);
+  sandBot.setAttribute('points', `${HGX - w},${hy(1033)} ${HGX + w},${hy(1033)} ${HGX},${hy(1033 - h)}`);
+  sandFall.setAttribute('y2', hy(1033 - h));
+}
+
+// PC
+g = group('g-pc');
+cubby1(g, 'pcbox', PCX, PCT, 'PC', 'pcv', 'va');
+const PC_L = PCX - CUB_W / 2 - CUB_PAD;   // left edge of the PC frame
+
+// +1: a real odometer: dark digit drums in a small housing; the last drum rolls
+g = group('g-inc');
+const odoG = el('g', { id: 'odoG' }, g);
+const defs = el('defs', {}, svg);
+const grd = el('linearGradient', { id: 'drumShade', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);  // makes each drum look round
+[[0, .75], [.3, 0], [.7, 0], [1, .75]].forEach(([o, a]) => el('stop', { offset: o, 'stop-color': '#000', 'stop-opacity': a }, grd));
+const ODW = 30, ODH = 44, odX = k => OX + 46 + k * 34, ODT = OY + 14;   // 4 drums (the "x" is printed on the housing)
+el('rect', { x: OX, y: OY, width: 196, height: 72, rx: 10, class: 's', style: 'fill:#495057' }, odoG);
+el('rect', { x: OX + 8, y: OY + 8, width: 180, height: 56, rx: 6, class: 'fade', fill: '#343a40' }, odoG);
+txt(odoG, OX + 30, OY + 46, 'x', 'mono', { 'text-anchor': 'middle', 'font-size': 24, 'font-weight': 700, fill: '#ced4da' });
+const ODO = [];
+for (let k = 0; k < 4; k++) {
+  el('rect', { x: odX(k), y: ODT, width: ODW, height: ODH, rx: 3, class: 'fade', fill: '#1b1e21', stroke: k === 3 ? '#e8590c' : '#000', 'stroke-width': k === 3 ? 2.5 : 1.5 }, odoG);
+  if (k < 3) ODO.push(txt(odoG, odX(k) + ODW / 2, ODT + 31, '', 'mono', { 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 700, fill: '#f8f9fa' }));
+}
+el('clipPath', { id: 'odoclip' }, odoG).appendChild(el('rect', { x: odX(3), y: ODT, width: ODW, height: ODH }));
+const odoWin = el('g', { 'clip-path': 'url(#odoclip)' }, odoG);
+const odoRoll = el('g', {}, odoWin);   // the last drum's digits, stacked vertically: 9 / 0 / 1 / 2
+const odoDig = [-1, 0, 1, 2].map(j => txt(odoRoll, odX(3) + ODW / 2, ODT + 31 + j * ODH, '', 'mono', { 'text-anchor': 'middle', 'font-size': 26, 'font-weight': 700, fill: '#f8f9fa' }));
+for (let k = 0; k < 4; k++) el('rect', { x: odX(k), y: ODT, width: ODW, height: ODH, rx: 3, class: 'fade', fill: 'url(#drumShade)' }, odoG);
+el('circle', { cx: OX + 4, cy: OY + 4, r: 26, class: 's', style: 'fill:#e0a800' }, odoG);         // the "+1" badge
+txt(odoG, OX + 4, OY + 13, '+1', '', { 'text-anchor': 'middle', 'font-size': 25, 'font-weight': 800 });
+const click = txt(g, OX + 150, OY - 10, 'click!', '', { 'font-size': 22, 'font-style': 'italic', 'font-weight': 800, fill: '#e8590c', opacity: 0 });
+wire(g, [[PC_L, 206], [OX + 196, 206]]);
+wire(g, [[OX + 196, 244], [PC_L, 244]]);
+txt(g, 720, 302, 'meanwhile, in the same clock tick', '', { id: 'meanwhile', 'text-anchor': 'middle', 'font-size': 23, 'font-style': 'italic', 'font-weight': 700, fill: C.mode, opacity: 0 });
+
+// MAR
+g = group('g-mar');
+cubby1(g, 'marbox', MARX, MART, 'MAR', 'marv', 'va');
+wire(g, [[MARX, MART + CUB_H + CUB_PAD], [MARX, 850]]);
+
+// MDR
+g = group('g-mdr');
+cubby1(g, 'mdrbox', MDRX, MDRT, 'MDR', 'mdrv', 'vd');
+wire(g, [[MDRX + 44, 850], [MDRX + 44, MDRT + CUB_H + CUB_PAD]]);
+
+// IR
+g = group('g-ir');
+cubby1(g, 'irbox', IRX, IRT, 'IR', 'irv', 'vd');
+txt(g, IRX + 88, IRT + 46, '', 'val', { id: 'irsum', fill: C.op, 'font-size': 28, style: 'text-anchor:start' });
+
+// BUS: the road, the stubs with gate-doors, and the courier
+g = group('g-bus');
+el('path', { d: `M${BUS_R},${BUS_TOP} H${BUS_L} V${BUS_BOT} H${BUS_R}`, class: 's road' }, g);
+el('path', { d: `M${BUS_R},${BUS_TOP} H${BUS_L} V${BUS_BOT} H${BUS_R}`, class: 'roadline fade' }, g);
+txt(g, 0, 0, 'BUS', 'name', { transform: `translate(${BUS_L - 30},360) rotate(-90)`, 'text-anchor': 'middle', 'font-size': 26, 'letter-spacing': 5, fill: '#a58a55' });
+wire(g, [[STUB.PC, PCT - CUB_PAD], [STUB.PC, BUS_TOP + 14]]);          // PC -> bus
+wire(g, [[STUB.MAR, BUS_BOT + 14], [STUB.MAR, MART - CUB_PAD]]);       // bus -> MAR
+wire(g, [[STUB.MDR, MDRT - CUB_PAD], [STUB.MDR, BUS_BOT + 14]]);       // MDR -> bus
+wire(g, [[STUB.IR, BUS_BOT - 14], [STUB.IR, IRT + CUB_H + CUB_PAD]]);  // bus -> IR
+wire(g, [[STUB.REG, BUS_TOP + 14], [STUB.REG, 180]]);        // bus -> register file
+function door(p, id, x, y, label) { // label sits well to the right, so a card on the stub never covers it
+  const dg = el('g', { transform: `translate(${x},${y})` }, p);
+  el('rect', { x: -19, y: -8, width: 38, height: 16, rx: 3, class: 'door', id }, dg);
+  el('circle', { cx: -19, cy: 0, r: 3.5, fill: '#6b4a26' }, dg);
+  txt(p, x + 68, y + 7, label, 'glab');
+  return dg;
+}
+const doorPC = door(g, 'gatePC', STUB.PC, 151, 'GatePC');
+door(g, 'gateMDR', STUB.MDR, 723, 'GateMDR');
+const COUR = makeFig(g, 0, 0, { id: 'cour', s: CS, face: 1, ra: [30, -58], la: [-16, -40] });
+dressCourier(COUR);
+makeBubble(g, 'cour', 150, 432, [124, 510]);
+
+// REGISTER FILE: a wooden rack of 8 cubbies
+g = group('g-reg');
+const rackG = el('g', { id: 'rackG' }, g);
+el('rect', { x: 1180, y: 180, width: 464, height: 224, rx: 12, class: 's', id: 'rack', style: `fill:${C.wood}` }, rackG);
+txt(rackG, 1412, 210, 'REGISTER FILE', 'name', { 'text-anchor': 'middle', 'font-size': 23, 'letter-spacing': 2 });
+REG0.forEach((v, i) => {
+  el('rect', { id: 'rrow' + i, x: cubX(i), y: cubY(i), width: 100, height: 76, rx: 7, class: 's', style: 'fill:#f6ead2;stroke-width:2', 'data-fill': '#f6ead2' }, rackG);
+  txt(rackG, cubX(i) + 9, cubY(i) + 23, 'R' + i, '', { 'font-size': 20, 'font-weight': 800, fill: C.woodDk });
+  txt(rackG, cubC(i)[0], cubY(i) + 60, v, 'row vd', { id: 'r' + i, 'text-anchor': 'middle', 'font-size': 23 });
+});
+
+// ALU: the calculator
+g = group('g-alu');
+const calcG = el('g', { id: 'calcG' }, g);
+el('rect', { x: AX, y: AY, width: AW, height: AH, rx: 24, class: 's', id: 'calcbody', style: 'fill:#e3e8ee' }, calcG);
+txt(calcG, AX + 24, AY + 34, 'ALU', 'name', { 'font-size': 27, 'letter-spacing': 2 });
+el('rect', { x: AX + AW - 110, y: AY + 14, width: 86, height: 22, rx: 3, class: 'f', style: 'fill:#4a4f57' }, calcG);  // solar strip
+for (let k = 1; k < 4; k++) el('line', { x1: AX + AW - 110 + k * 21.5, y1: AY + 14, x2: AX + AW - 110 + k * 21.5, y2: AY + 36, stroke: '#868e96', 'stroke-width': 1.5 }, calcG);
+el('rect', { x: AX + 18, y: AY + 46, width: AW - 36, height: 86, rx: 9, class: 's', style: 'fill:#d3f9d8;stroke-width:2.2' }, calcG);
+txt(calcG, AX + 30, AY + 69, '', '', { id: 'calcmode', 'font-size': 19, 'font-weight': 800, fill: C.op });
+txt(calcG, AX + AW - 30, AY + 96, '', 'mono', { id: 'calcexpr', 'text-anchor': 'end', 'font-size': 24, 'font-weight': 700, fill: C.data });
+txt(calcG, AX + AW - 30, AY + 126, '', 'mono', { id: 'calc', 'text-anchor': 'end', 'font-size': 32, 'font-weight': 800, fill: C.data });
+const BTN = ['7', '8', '9', 'AND', '+', '4', '5', '6', 'NOT', '='];   // + and = on the right, where the operator stands
+const B_PLUS = 4, B_EQ = 9;
+const btns = BTN.map((b, k) => {
+  const bx = AX + 22 + (k % 5) * 61, by = AY + 142 + Math.floor(k / 5) * 28;
+  const bg = el('g', {}, calcG);
+  const r = el('rect', { x: bx, y: by, width: 54, height: 23, rx: 6, class: 's', style: 'fill:#fffdf8;stroke-width:1.6' }, bg);
+  txt(bg, bx + 27, by + 17, b, '', { 'text-anchor': 'middle', 'font-size': b.length > 1 ? 13 : 17, 'font-weight': 800 });
+  return { bg, r, b };
+});
+wire(g, [[1340, 404], [1340, AY]]);
+wire(g, [[1480, 404], [1480, AY]]);
+txt(g, 1326, 432, 'SR1', 'small', { 'text-anchor': 'end', 'font-size': 18, 'font-weight': 700, fill: C.sr1 });
+txt(g, 1494, 432, 'SR2', 'small', { 'font-size': 18, 'font-weight': 700, fill: C.sr2 });
+wire(g, [[STUB.ALU, AY + AH], [STUB.ALU, BUS_BOT - 14]]);
+door(g, 'gateALU', STUB.ALU, 658, 'GateALU');
+// the ALU operator: a person who presses the calculator's keys (the calculator is the prop)
+const OP = makeFig(g, OPX, OPY, { id: 'op', s: OPS, face: -1, la: [-22, -40], ra: [18, -38] });
+dressOperator(OP);
+const btnC = k => { const r = btns[k].r; return [+r.getAttribute('x') + 27, +r.getAttribute('y') + 11]; };
+const opReach = k => { const [bx, by] = btnC(k); return [(bx - OPX) / OPS, (by - OPY) / OPS]; };  // left hand on a key
+
+// LOGIC + condition codes: a seesaw. It looks at the value being written to a register:
+// negative tips left (N), zero stays level (Z), positive tips right (P).
+g = group('g-nzp');
+const nzpG = el('g', { id: 'nzpG' }, g);
+txt(nzpG, SSX, SSY - 104, 'LOGIC', 'name', { 'text-anchor': 'middle', 'font-size': 24, 'letter-spacing': 2 });
+txt(nzpG, SSX, SSY - 80, '(sets N Z P)', 'small', { 'text-anchor': 'middle', 'font-size': 17 });
+const ssBody = el('g', {}, nzpG);   // the seesaw itself (also its icon in the credits)
+el('path', { d: `M${SSX},${SSY + 6} L${SSX - 22},${SSY + 42} L${SSX + 22},${SSY + 42} Z`, class: 's', style: `fill:${C.wood}` }, ssBody);   // fulcrum
+el('line', { x1: SSX - 92, y1: SSY + 42, x2: SSX + 92, y2: SSY + 42, class: 's' }, ssBody);
+const plank = el('g', { id: 'plank' }, ssBody);
+el('rect', { x: SSX - 92, y: SSY - 5, width: 184, height: 11, rx: 4, class: 's', style: `fill:${C.wood};stroke-width:2.2` }, plank);
+const ssCard = el('g', { opacity: 0 }, plank);   // the value LOGIC is looking at, sitting on the seesaw
+el('rect', { x: SSX - 42, y: SSY - 38, width: 84, height: 32, rx: 6, fill: '#ffffff', stroke: C.data, 'stroke-width': 2.5 }, ssCard);
+txt(ssCard, SSX, SSY - 15, 'x000F', 'mono', { 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 700, fill: C.data });
+const LAMP = ['N', 'Z', 'P'].map((s, k) => {
+  const lx = SSX + (k - 1) * 76, ly = SSY + 76;
+  const lamp = el('circle', { cx: lx, cy: ly, r: 17, class: 's', style: 'fill:#e9ecef;stroke-width:2.2' }, ssBody);
+  txt(ssBody, lx, ly + 7, s, '', { 'text-anchor': 'middle', 'font-size': 19, 'font-weight': 800 });
+  const bit = txt(nzpG, lx, ly + 50, '', 'val', { 'font-size': 26, fill: C.mode });
+  return { lamp, bit };
+});
+function seesaw(deg) { plank.setAttribute('transform', `rotate(${deg} ${SSX} ${SSY + 6})`); }
+
+// CONTROL: the director, with clipboard and megaphone
+g = group('g-ctl');
+const COND = makeFig(g, 360, 480, { id: 'cond', s: 1.45, face: 1, la: [-30, -50], ra: [24, -44] });
+dressDirector(COND);
+const clip = el('g', { id: 'clipG' }, g);
+el('rect', { x: 232, y: 366, width: 86, height: 94, rx: 6, class: 's', style: 'fill:#f3e3c3' }, clip);
+el('rect', { x: 259, y: 359, width: 32, height: 13, rx: 3, class: 'f', style: 'fill:#868e96' }, clip);
+txt(clip, 275, 395, 'state', 'small', { 'text-anchor': 'middle', 'font-size': 17, fill: C.ink });
+txt(clip, 275, 440, '18', 'val', { id: 'clipnum', 'font-size': 38, fill: C.mode });
+txt(g, 355, 518, 'CONTROL', 'name', { 'text-anchor': 'middle', 'font-size': 25, 'letter-spacing': 2 });
+txt(g, 355, 543, '(finite state machine)', 'small', { 'text-anchor': 'middle', 'font-size': 17 });
+makeBubble(g, 'cond', 392, 262, [440, 334]);
+
+// decode layer, card layer, credits layer (on top)
+const decG = el('g', { id: 'g-dec' }, svg);
+const tokG = el('g', { id: 'g-tok' }, svg);
+svg.appendChild($('g-bus'));  // courier walks on top of the stations
+svg.appendChild(tokG);
+const credG = el('g', { id: 'g-cred' }, svg);
+
+// ---------- animation engine ----------
+const CANCEL = { cancel: true };
+const quiet = p => { p.catch(e => { if (e !== CANCEL) console.error(e); }); return p; };  // fire-and-forget effects may be stopped by Next/Back
+let gen = 0, cur = 0;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeIO = t => -(Math.cos(Math.PI * t) - 1) / 2;
+
+function polyLen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
+function polyAt(pts, d) { // returns [x, y, dx of the current segment]
+  for (let i = 1; i < pts.length; i++) {
+    const s = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (d <= s || i === pts.length - 1) { const t = s ? Math.min(1, d / s) : 1; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t, pts[i][0] - pts[i - 1][0]]; }
+    d -= s;
+  }
+  const p = pts[pts.length - 1]; return [p[0], p[1], 0];
+}
+
+// courier state
+const courier = { x: HOME[0], y: HOME[1], dir: 1, card: null };
+const handXY = (x = courier.x, y = courier.y, dir = courier.dir) => [x + dir * HX, y + HY];
+function placeCourier(x, y, dir, phase) {
+  courier.x = x; courier.y = y; courier.dir = dir;
+  COUR.g.setAttribute('transform', `translate(${x},${y + 48}) scale(${(dir * CS).toFixed(3)},${CS})`);   // dir may be fractional while he turns around
+  if (phase == null) { COUR.set('ll', [-13, 0]); COUR.set('rl', [13, 0]); COUR.set('la', [-16, -40]); }
+  else {
+    const sn = Math.sin(phase);
+    COUR.set('ll', [-13 * sn, -Math.max(0, Math.cos(phase)) * 6]); COUR.set('rl', [13 * sn, -Math.max(0, -Math.cos(phase)) * 6]);
+    COUR.set('la', [-18 * sn, -40]);
+  }
+  if (courier.card) holdCard(courier.card);
+}
+const GRIP_ARM = [(HX - GRIP) / CS, (HY + 6 - 48) / CS];   // courier's right hand (local coords) = the card's near edge
+function holdCard(tok) { // card moves with the courier; his fist grips its near edge
+  const h = handXY();
+  tok.setAttribute('transform', `translate(${h[0]},${h[1]})`); tok._xy = h;
+  const f = tok.querySelector('.fist');
+  if (f) { f.setAttribute('cx', -(courier.dir >= 0 ? 1 : -1) * GRIP); f.setAttribute('opacity', 1); }
+}
+
+function makeCtx(myGen) {
+  const c = {
+    instant: true,
+    alive() { if (myGen !== gen) throw CANCEL; },
+    tween(dur, fn, e = ease) {
+      c.alive();
+      if (c.instant) { fn(1); return Promise.resolve(); }
+      return quiet(new Promise((res, rej) => {
+        const t0 = performance.now();
+        const f = now => {
+          if (myGen !== gen) return rej(CANCEL);
+          const t = Math.min(1, Math.max(0, (now - t0) / dur));
+          fn(e(t));
+          t < 1 ? requestAnimationFrame(f) : res();
+        };
+        requestAnimationFrame(f);
+      }));
+    },
+    wait(ms) { return c.tween(ms, () => {}); },
+    caption(html) { c.alive(); const cap = $('cap'); cap.innerHTML = html; cap.classList.remove('in'); if (!c.instant) { void cap.offsetWidth; cap.classList.add('in'); } },
+    badge(s) { c.alive(); $('badge').textContent = s; },
+    async draw(id, dur = 1400) { // strokes draw, then fills & text fade in
+      const gr = $(id); gr.setAttribute('opacity', 1);
+      const strokes = [...gr.querySelectorAll('.s')].filter(s => !s.closest('.bub') && !s.closest('.nodraw')), others = [...gr.querySelectorAll('text, .f, .fade, .door')].filter(s => !s.closest('.bub') && !s.closest('.nodraw') && s.id !== 'meanwhile' && s !== click);
+      const lens = strokes.map(s => (s.getTotalLength ? s.getTotalLength() : 500) + 1);
+      strokes.forEach((s, i) => { s.style.strokeDasharray = lens[i]; s.style.strokeDashoffset = lens[i]; s.style.fillOpacity = 0; });
+      others.forEach(o => o.style.opacity = 0);
+      await c.tween(dur * .6, t => strokes.forEach((s, i) => s.style.strokeDashoffset = lens[i] * (1 - t)));
+      await c.tween(dur * .4, t => { strokes.forEach(s => s.style.fillOpacity = t); others.forEach(o => o.style.opacity = t); });
+      strokes.forEach(s => { s.style.strokeDasharray = ''; s.style.strokeDashoffset = ''; s.style.fillOpacity = ''; });
+      others.forEach(o => o.style.opacity = '');
+    },
+    fade(node, to, dur = 600) { const from = +(node.getAttribute('opacity') ?? 1); return c.tween(dur, t => node.setAttribute('opacity', from + (to - from) * t)); },
+    hl(id, color, on = true) { // tint a cubby / drawer row, with a glow
+      c.alive(); const r = $(id);
+      r.style.fill = on ? lighten(color, .22) : (r.dataset.fill || ''); r.style.stroke = on ? color : ''; r.style.strokeWidth = on ? 3.5 : '';
+      c.glow(r, color, on);
+    },
+    glow(node, color, on = true) { c.alive(); if (typeof node === 'string') node = $(node); if (on) { node.classList.add('glow'); node.style.setProperty('--gc', color); } else node.classList.remove('glow'); },
+    flash(id, color, dur = 700) { return quiet((async () => { if (c.instant) return; c.glow(id, color, true); await c.wait(dur); c.glow(id, color, false); })()); },
+    async setVal(id, s, color) { // write a value onto a board, with a small pop
+      c.alive(); const t = $(id); t.textContent = s;
+      if (color) t.style.fill = color;
+      if (c.instant) return;
+      const bb = t.getBBox(), cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
+      await c.tween(450, k => { const sc = 1 + .25 * Math.sin(Math.PI * k); t.setAttribute('transform', `translate(${cx},${cy}) scale(${sc}) translate(${-cx},${-cy})`); });
+      t.removeAttribute('transform');
+    },
+    token(label, color, x, y) { // a card (purple = address, blue = data)
+      c.alive(); if (c.instant) return null;
+      const tg = el('g', { class: 'tok', transform: `translate(${x},${y})`, opacity: 0 }, tokG);
+      tg._xy = [x, y];
+      el('rect', { x: -58, y: -22, width: 116, height: 44, rx: 8, fill: '#ffffff', stroke: color, 'stroke-width': 3 }, tg);
+      const t = txt(tg, 0, 1, label, ''); t.setAttribute('fill', color);
+      el('circle', { class: 'fist', cx: -GRIP, cy: 6, r: 6.5, fill: C.ink, opacity: 0 }, tg);   // shown only while a person holds it
+      tg.style.filter = 'drop-shadow(0 3px 3px rgba(60,40,10,.25))';
+      return tg;
+    },
+    async appear(tok, dur = 300) { if (!tok) return; await c.tween(dur, t => tok.setAttribute('opacity', t)); },
+    async move(tok, pts, dur) {
+      if (!tok) return;
+      pts = [tok._xy].concat(pts);
+      const L = polyLen(pts);
+      dur = dur || Math.max(500, Math.min(1400, L * 1.6));
+      try { await c.tween(dur, t => { const [x, y] = polyAt(pts, L * t); tok.setAttribute('transform', `translate(${x},${y})`); }); }
+      finally { tok._xy = pts[pts.length - 1]; }
+    },
+    async drop(tok, dur = 250) { if (!tok) return; await c.tween(dur, t => tok.setAttribute('opacity', 1 - t)); tok.remove(); },
+    // --- figure helpers ---
+    pose(F, target, dur = 400) { // move limbs to new end points
+      const from = {}; for (const k in target) from[k] = F.get(k);
+      return c.tween(dur, t => { for (const k in target) F.set(k, [from[k][0] + (target[k][0] - from[k][0]) * t, from[k][1] + (target[k][1] - from[k][1]) * t]); });
+    },
+    hop(F, h = 16, dur = 420) { return c.tween(dur, t => F.inner.setAttribute('transform', `translate(0,${-h * Math.sin(Math.PI * t)})`), x => x); },
+    bounce(node, h = 10, dur = 380) { if (typeof node === 'string') node = $(node); return c.tween(dur, t => t < 1 ? node.setAttribute('transform', `translate(0,${-h * Math.sin(Math.PI * t)})`) : node.removeAttribute('transform'), x => x); },
+    async say(id, s) { // speech bubble
+      c.alive(); const B = BUBS[id];
+      if (!s) { if (+B.g.getAttribute('opacity') > 0) await c.tween(200, t => B.g.setAttribute('opacity', 1 - t)); B.g.setAttribute('opacity', 0); return; }
+      bubbleText(id, s);
+      const ox = B.tip[0], oy = B.tip[1];
+      await c.tween(320, t => { const sc = .6 + .4 * t; B.g.setAttribute('opacity', t); B.g.setAttribute('transform', `translate(${ox},${oy}) scale(${sc}) translate(${-ox},${-oy})`); });
+      B.g.removeAttribute('transform');
+    },
+    async door(id, open, color) {
+      c.alive(); const d = $(id);
+      d.style.fill = open ? color : ''; d.style.stroke = open ? color : '';
+      const from = open ? 0 : -80, to = open ? -80 : 0;
+      await c.tween(350, t => d.setAttribute('transform', `rotate(${from + (to - from) * t} -19 0)`));
+    },
+    async walk(pts, dur, lastFace) { // the courier walks along the bus, facing his direction of travel (turning around smoothly)
+      pts = [[courier.x, courier.y]].concat(pts);
+      const n = pts.length - 1, seg = [], dirs = [];
+      for (let i = 1; i <= n; i++) { const dx = pts[i][0] - pts[i - 1][0]; seg.push(Math.hypot(dx, pts[i][1] - pts[i - 1][1])); dirs.push(dx ? Math.sign(dx) : 1); }  // up/down the side: face inward
+      if (lastFace) dirs[n - 1] = lastFace;   // the last stretch: face where the card is going
+      const L = seg.reduce((a, b) => a + b, 0); if (L < 1) return;
+      const f0 = courier.dir >= 0 ? 1 : -1;
+      const faceAt = d => {
+        let i = 0; while (i < n - 1 && d > seg[i]) { d -= seg[i]; i++; }
+        const from = i ? dirs[i - 1] : f0, to = dirs[i];
+        return from === to ? to : from + (to - from) * easeIO(Math.min(1, d / Math.max(1, Math.min(70, seg[i]))));
+      };
+      dur = dur || Math.max(900, Math.min(3200, L * 1.05));
+      await c.tween(dur, t => { const [x, y] = polyAt(pts, L * t); placeCourier(x, y, faceAt(L * t), c.instant ? null : L * t / 18); }, easeIO);
+      const e = pts[n]; placeCourier(e[0], e[1], dirs[n - 1], null);
+    },
+    walkTo(pre, sx, sy, dur) { // stand beside a stub, facing it, so the card in his leading hand sits right on it
+      let px = courier.x, pf = courier.dir >= 0 ? 1 : -1;
+      if (pre.length) { const b = pre[pre.length - 1], a = pre.length > 1 ? pre[pre.length - 2] : [courier.x, courier.y], dx = b[0] - a[0]; px = b[0]; pf = dx ? Math.sign(dx) : 1; }
+      const side = sx >= px + pf * HX ? 1 : -1;   // which way his hand has to go
+      return c.walk(pre.concat([[sx - side * HX, sy]]), dur, side);
+    },
+    async give(tok, dur = 600) { // card goes into the courier's hand: he reaches, grips it, and from now on it moves with him
+      if (!tok) { courier.card = null; return; }
+      await Promise.all([c.move(tok, [handXY()], dur), c.pose(COUR, { ra: GRIP_ARM }, Math.min(dur, 250))]);
+      courier.card = tok; holdCard(tok);
+    },
+    take() { // he lets go of the card
+      const t = courier.card; courier.card = null;
+      if (t) { const f = t.querySelector('.fist'); if (f) f.setAttribute('opacity', 0); }
+      COUR.set('ra', COUR.def.ra);
+      return t;
+    },
+    async clip(n) { await c.setVal('clipnum', String(n)); },
+    async signal(s, n) { // director flips the clipboard, raises the megaphone, calls out signal names
+      if (n != null && $('clipnum').textContent !== String(n)) await c.clip(n);
+      await c.pose(COND, { ra: [14, -86] }, 280);
+      await c.say('cond', s);
+      await c.wait(c.instant ? 0 : 350);
+    }
+  };
+  return c;
+}
+
+// ---------- reset to the empty picture ----------
+const GROUPS = ['g-title', 'g-ptr', 'g-mem', 'g-pc', 'g-inc', 'g-mar', 'g-mdr', 'g-ir', 'g-bus', 'g-reg', 'g-alu', 'g-nzp', 'g-ctl'];
+function resetAll() {
+  GROUPS.forEach(id => {
+    const gr = $(id); gr.setAttribute('opacity', 0); gr.classList.remove('glow');
+    gr.querySelectorAll('*').forEach(n => { n.style.strokeDasharray = n.style.strokeDashoffset = n.style.fillOpacity = n.style.opacity = ''; n.classList.remove('glow'); });
+  });
+  tokG.innerHTML = ''; decG.innerHTML = ''; decG.setAttribute('opacity', 1); credG.innerHTML = '';
+  $('pcv').textContent = 'x3000'; ['marv', 'mdrv', 'irv', 'irsum', 'calc', 'calcexpr', 'calcmode'].forEach(id => $(id).textContent = '');
+  $('clipnum').textContent = '18';
+  REG0.forEach((v, i) => { const t = $('r' + i); t.textContent = v; t.style.fill = ''; t.removeAttribute('transform'); const r = $('rrow' + i); r.style.fill = r.dataset.fill; r.style.stroke = r.style.strokeWidth = ''; });
+  for (let i = 0; i < 4; i++) { $('tray' + i).removeAttribute('transform'); $('front' + i).removeAttribute('transform'); const r = $('drect' + i); r.style.fill = r.dataset.fill; r.style.stroke = r.style.strokeWidth = ''; }
+  ['gatePC', 'gateMDR', 'gateALU'].forEach(id => { const d = $(id); d.style.fill = d.style.stroke = ''; d.removeAttribute('transform'); });
+  $('wait').setAttribute('opacity', 0); $('meanwhile').setAttribute('opacity', 0); sand(1); sandFall.setAttribute('opacity', 0);
+  ODO.forEach(t => t.textContent = ''); odoDig.forEach(t => t.textContent = ''); odoRoll.removeAttribute('transform'); click.setAttribute('opacity', 0);
+  btns.forEach(b => { b.r.style.fill = '#fffdf8'; b.bg.removeAttribute('transform'); });
+  ['calcG', 'rackG', 'cabG', 'odoG', 'bellG', 'nzpG', 'stoolG', 'clipG'].forEach(id => $(id).removeAttribute('transform'));
+  bellBtn.removeAttribute('transform'); dingG.setAttribute('opacity', 0);
+  pointer(drwC(0));
+  seesaw(0); ssCard.setAttribute('opacity', 0); LAMP.forEach(L => { L.lamp.style.fill = '#e9ecef'; L.lamp.classList.remove('glow'); L.bit.textContent = ''; });
+  Object.values(FIGS).forEach(F => F.reset());
+  Object.values(BUBS).forEach(B => { B.g.setAttribute('opacity', 0); B.g.removeAttribute('transform'); });
+  courier.card = null; placeCourier(HOME[0], HOME[1], 1, null);
+}
+
+// ---------- decode helpers ----------
+const BITS = '0001011001000010'.split('');
+const FIELDS = [
+  { a: 0, b: 3, col: C.op, l1: 'opcode', l2: 'ADD' },
+  { a: 4, b: 6, col: C.dr, l1: 'DR', l2: 'R3' },
+  { a: 7, b: 9, col: C.sr1, l1: 'SR1', l2: 'R1' },
+  { a: 10, b: 10, col: C.mode, l1: 'mode', l2: 'reg' },
+  { a: 11, b: 12, col: C.unused, l1: 'unused', l2: '' },
+  { a: 13, b: 15, col: C.sr2, l1: 'SR2', l2: 'R2' }
+];
+const fieldOf = i => FIELDS.findIndex(f => i >= f.a && i <= f.b);
+const BW = 36, BITY = 410;
+const nibX = i => 470 + i * BW + Math.floor(i / 4) * 18 + BW / 2;
+const fldX = i => 442 + i * BW + fieldOf(i) * 22 + BW / 2;
+
+// ---------- credits ----------
+function iconOf(src, cx, cy, maxW, maxH, parent) { // a small copy of a drawing, fitted in a box
+  const bb = src.getBBox();
+  const k = Math.min(maxW / bb.width, maxH / bb.height);
+  const w = el('g', { transform: `translate(${cx - k * (bb.x + bb.width / 2)},${cy - k * (bb.y + bb.height / 2)}) scale(${k})` }, parent);
+  const cl = src.cloneNode(true);
+  cl.removeAttribute('transform'); cl.removeAttribute('opacity'); cl.removeAttribute('id'); cl.classList && cl.classList.remove('glow');
+  cl.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+  cl.querySelectorAll('[clip-path]').forEach(n => n.removeAttribute('clip-path'));
+  cl.querySelectorAll('.bub, .nodraw').forEach(n => n.remove());
+  w.appendChild(cl);
+  return w;
+}
+function pointerIcon(cx, cy, parent) { // a tiny dashed "points to" arrow
+  const g = el('g', {}, parent);
+  el('path', { d: `M${cx - 32},${cy - 14} C${cx + 6},${cy - 14} ${cx + 10},${cy + 12} ${cx - 18},${cy + 14}`, fill: 'none', stroke: C.addr, 'stroke-width': 3, 'stroke-dasharray': '6 5' }, g);
+  el('polygon', { points: `${cx - 30},${cy + 14} ${cx - 18},${cy + 8} ${cx - 18},${cy + 20}`, fill: C.addr }, g);
+  el('circle', { cx: cx - 32, cy: cy - 14, r: 3.5, fill: C.addr }, g);
+  return g;
+}
+const PEOPLE = () => [
+  [COND.g, 'The director', 'CONTROL (finite state machine)', 'calls the signals each clock tick'],
+  [COUR.inner, 'The courier', 'BUS', 'carries one value at a time'],
+  [LIB.g, 'The librarian', 'MEMORY (read circuitry)', 'finds a drawer (slowly), then rings R = 1: ready'],
+  [OP.g, 'The ALU operator', 'ALU', 'does the math (ADD, AND, NOT), as ALUK says']
+];
+const PROPS = () => [
+  [cabG, 'The cabinet', 'MEMORY', 'one 16-bit value per numbered drawer'],
+  [rackG, 'The cubbies', 'REGISTER FILE', 'R0 to R7: small, fast places for values'],
+  [calcG, 'The calculator', 'ALU', 'the machine the operator uses'],
+  [$('pcboxG'), 'PC', 'program counter', 'address of the next instruction'],
+  ['pointer', 'The pointer', 'PC’s dashed arrow', 'which drawer that address names (not a wire)'],
+  [odoG, 'The odometer', '+1', 'rolls PC forward by one'],
+  [$('marboxG'), 'MAR', 'memory address register', 'the address memory should look up'],
+  [$('mdrboxG'), 'MDR', 'memory data register', 'the value coming out of (or going into) memory'],
+  [$('irboxG'), 'IR', 'instruction register', 'the instruction being run now'],
+  [doorPC, 'The doors', 'gates', 'let one value onto the bus'],
+  [ssBody, 'The seesaw', 'LOGIC → N Z P', 'negative, zero, or positive? (condition codes)']
+];
+const PHASES = 'clipboard = FSM state: 18, 28, 30 = FETCH · 32 = DECODE · 1 = EXECUTE';
+
+// ---------- scenes ----------
+const CAST = (id, html, extra) => async c => {
+  c.badge('meet the cast'); c.caption(html); await c.say('cour', ''); await c.draw(id, 1500);
+  if (extra) await extra(c);
+};
+const cardA = s => `<span class="a">${s}</span>`, cardD = s => `<span class="d">${s}</span>`;
+const at = (cx, top) => VAL(cx, top);   // where a single register's value card sits
+const slideDrawer = (i, k) => { const tr = `translate(${DRAW_OUT * k},0)`; $('tray' + i).setAttribute('transform', tr); $('front' + i).setAttribute('transform', tr); };
+const libReach = (x, y) => [(x - LBX) / LBS, (y - LBY) / LBS];
+const scenes = [
+  async c => { c.badge(''); c.caption('Each part of the LC-3 plays a role. Press <b>Next ▶</b> (or <b>Play</b>) to meet the cast.'); await c.fade($('g-title'), 1, 1000); },
+  // 1. meet the cast
+  async c => {
+    c.badge('meet the cast'); c.caption('<b>MEMORY</b>: a cabinet of numbered drawers. Each drawer has an ' + cardA('address') + ' and holds a 16-bit ' + cardD('value') + '. The <b>librarian</b> (memory’s read circuitry) fetches values, but she is <b>slow</b>.');
+    await c.fade($('g-title'), 0, 400); await c.draw('g-mem', 1600); await c.hop(LIB);
+  },
+  async c => {
+    c.badge('meet the cast');
+    c.caption('<b>PC</b> (program counter) is a register: one cubby holding one value, the ' + cardA('address') + ' of the next instruction. The dashed arrow only shows which drawer that address names. It is <b>not a wire</b>.');
+    await c.say('cour', ''); await c.draw('g-pc', 1300); await c.fade($('g-ptr'), 1, 800);
+  },
+  CAST('g-inc', '<b>+1</b>: an odometer. Its only job: roll the number forward by one.'),
+  CAST('g-mar', '<b>MAR</b> (memory address register): one cubby. It holds the ' + cardA('address') + ' that memory should look up.'),
+  CAST('g-mdr', '<b>MDR</b> (memory data register): one cubby. It holds the ' + cardD('value') + ' that comes out of memory.'),
+  CAST('g-ir', '<b>IR</b> (instruction register): one cubby. It holds the instruction we are running now.'),
+  async c => {
+    c.badge('meet the cast');
+    c.caption('The <b>BUS</b>: one courier carries cards between the parts. ' + cardA('Purple card') + ' = address, ' + cardD('blue card') + ' = data. The doors (<b>gates</b>) let a value onto the bus.');
+    await c.draw('g-bus', 2000);
+    await c.say('cour', 'One card at a time!');
+    await Promise.all([c.hop(COUR), c.pose(COUR, { ra: [24, -100] }, 300)]);
+    await c.pose(COUR, { ra: COUR.def.ra }, 300);
+  },
+  CAST('g-reg', '<b>REGISTER FILE</b>: a rack of 8 cubbies, R0 to R7. Small, fast places to keep values.'),
+  CAST('g-alu', '<b>ALU</b>: the calculator, run by the <b>ALU operator</b>. It does the math: ADD, AND, NOT (or just passes a value through). A 2-bit control signal, <b>ALUK</b>, picks which one.', async c => {
+    await Promise.all([c.hop(OP), c.pose(OP, { la: opReach(B_PLUS) }, 300)]);
+    await c.pose(OP, { la: OP.def.la }, 300);
+  }),
+  async c => {
+    c.badge('meet the cast'); c.caption('<b>CONTROL</b>: the director, a <b>finite state machine</b> (FSM). The clipboard shows the FSM’s <b>state number</b>: each state lasts one clock tick, and a state can repeat (state 28 repeats until memory is ready). The states come from the LC-3 textbook’s state diagram. In each state, the director calls out which signals to turn on.');
+    await c.draw('g-ctl', 1500); await c.hop(COND);
+  },
+
+  // 2. FETCH — state 18
+  async c => {
+    c.badge('FETCH · state 18');
+    c.caption('State 18: the director calls <b>GatePC</b> and <b>LD.MAR</b>. The PC puts the address ' + cardA('x3000') + ' on the bus, and the courier carries it to the <b>MAR</b>.');
+    await c.signal('GatePC!   LD.MAR!', 18);
+    await c.walkTo([[BUS_L, BUS_TOP]], STUB.PC, BUS_TOP, 1600);
+    await c.door('gatePC', true, C.addr);
+    const t = c.token('x3000', C.addr, ...at(PCX, PCT)); await c.appear(t);
+    await c.move(t, [[STUB.PC, BUS_TOP + HY]], 600); await c.give(t, 250);
+    await c.door('gatePC', false);
+    await c.walkTo([[BUS_L, BUS_TOP], [BUS_L, BUS_BOT]], STUB.MAR, BUS_BOT, 2800);
+    const k = c.take(); await c.move(k, [at(MARX, MART)], 500);
+    await c.drop(k, 150); await c.setVal('marv', 'x3000'); c.flash('marboxG', C.addr);
+  },
+  async c => {
+    c.badge('FETCH · state 18 (same tick)');
+    c.caption('<span class="k">Meanwhile, in the same clock tick:</span> the +1 odometer rolls ' + cardA('x3000') + ' → ' + cardA('x3001') + ', and <b>LD.PC</b> loads it. Now <b>PC</b> = ' + cardA('x3001') + ', so its pointer hops to the next drawer.');
+    await c.signal('LD.PC!', 18);
+    await c.fade($('meanwhile'), 1, 400);
+    const t = c.token('x3000', C.addr, ...at(PCX, PCT)); await c.appear(t);
+    await c.move(t, [[OX + 98, 222]], 900); await c.drop(t, 200);
+    '300'.split('').forEach((ch, k) => ODO[k].textContent = ch);
+    ['9', '0', '1', '2'].forEach((ch, k) => odoDig[k].textContent = ch);
+    await c.wait(c.instant ? 0 : 400);
+    await Promise.all([c.tween(900, k => odoRoll.setAttribute('transform', `translate(0,${-ODH * k})`), easeIO), c.fade(click, 1, 200)]);
+    await c.bounce('odoG', 6, 300);
+    await c.fade(click, 0, 300);
+    const u = c.token('x3001', C.addr, OX + 98, 222); await c.appear(u);
+    await c.move(u, [at(PCX, PCT)], 900);
+    await c.drop(u, 150); await c.setVal('pcv', 'x3001'); c.flash('pcboxG', C.addr);
+    await c.tween(800, k => pointer(drwC(0) + (drwC(1) - drwC(0)) * k - 34 * Math.sin(Math.PI * k)), x => x);   // the pointer hops
+  },
+  // state 28
+  async c => {
+    c.badge('FETCH · state 28');
+    c.caption('State 28: the MAR shows ' + cardA('x3000') + ' to memory, and the librarian looks for drawer ' + cardA('x3000') + '. Memory is <b>slow</b>, so we wait…');
+    await c.fade($('meanwhile'), 0, 250);
+    await c.signal('Read memory!   LD.MDR!', 28);
+    const t = c.token('x3000', C.addr, ...at(MARX, MART)); await c.appear(t, 200);
+    await c.move(t, [[MARX, drwC(0)]], 700); await c.drop(t, 150);
+    c.hl('drect0', C.addr);
+    await c.fade($('wait'), 1, 250);
+    if (!c.instant) {
+      sandFall.setAttribute('opacity', 1);
+      await Promise.all([
+        c.tween(2400, f => sand(1 - f), x => x),
+        (async () => { for (let k = 0; k < 4; k++) await c.tween(600, t => LIB.set('rl', [13 + 4 * Math.sin(Math.PI * t), -9 * Math.sin(Math.PI * t)]), x => x); })()  // taps her foot
+      ]);
+      sandFall.setAttribute('opacity', 0);
+    }
+    await c.fade($('wait'), 0, 250);
+    c.caption('Found it! She pulls out ' + cardD('x1642') + ', puts it in the <b>MDR</b>, and rings the bell: <b>R = 1</b> (memory is ready). <b>R</b> is a real signal from memory to the FSM: state 28 repeats until R = 1.');
+    await c.say('lib', 'Found it!');
+    await Promise.all([c.pose(LIB, { la: libReach(995 + DRAW_OUT, drwC(0)) }, 600), c.tween(600, k => slideDrawer(0, k))]);
+    const px = 868 + 42 + DRAW_OUT, py = drwY(0) + 3;
+    const v = c.token('x1642', C.data, px, py); await c.appear(v, 250);
+    await Promise.all([c.move(v, [[px + 20, 846]], 500), c.pose(LIB, { la: [-30, -96] }, 500)]);
+    await c.say('lib', '');
+    await c.move(v, [[MDRX + 120, 838], [MDRX, 838], at(MDRX, MDRT)], 1200);
+    await c.drop(v, 150); await c.setVal('mdrv', 'x1642'); c.flash('mdrboxG', C.data);
+    await Promise.all([c.pose(LIB, { la: LIB.def.la }, 500), c.tween(500, k => slideDrawer(0, 1 - k))]);
+    // ring the ready bell: R = 1
+    await c.pose(LIB, { ra: libReach(BELLX, BELL_BTN - 1) }, 350);
+    for (let k = 0; k < 2; k++) {
+      await c.tween(150, t => { bellBtn.setAttribute('transform', `translate(0,${4 * Math.sin(Math.PI * t)})`); LIB.set('ra', libReach(BELLX, BELL_BTN - 1 + 4 * Math.sin(Math.PI * t))); }, x => x);
+      if (k === 0) c.fade(dingG, 1, 150);
+    }
+    c.glow('bellTop', C.gold, true);   // her hand stays on the button while the director hears it
+    await c.say('cond', 'R = 1: memory is ready!');
+    await c.hop(COND);
+    await c.wait(c.instant ? 0 : 700);
+    await c.pose(LIB, { ra: LIB.def.ra }, 300);
+    c.glow('bellTop', C.gold, false);
+    await c.fade(dingG, 0, 400);
+  },
+  // state 30
+  async c => {
+    c.badge('FETCH · state 30');
+    c.caption('State 30: <b>GateMDR</b> and <b>LD.IR</b>. The courier carries the instruction ' + cardD('x1642') + ' to the <b>IR</b>.');
+    c.hl('drect0', '', false);
+    await c.signal('GateMDR!   LD.IR!', 30);
+    await c.walkTo([], STUB.MDR, BUS_BOT, 1000);
+    await c.door('gateMDR', true, C.data);
+    const t = c.token('x1642', C.data, ...at(MDRX, MDRT)); await c.appear(t, 250);
+    await c.move(t, [[STUB.MDR, BUS_BOT + HY]], 600); await c.give(t, 250);
+    await c.door('gateMDR', false);
+    await c.walkTo([], STUB.IR, BUS_BOT, 900);
+    const k = c.take(); await c.move(k, [at(IRX, IRT)], 600);
+    await c.drop(k, 150); await c.setVal('irv', 'x1642'); c.flash('irboxG', C.data);
+  },
+  // 3. DECODE — state 32
+  async c => {
+    c.badge('DECODE · state 32');
+    c.caption('State 32: <b>DECODE</b>. The 16 bits of ' + cardD('x1642') + ' come out of the IR.');
+    await c.signal('Decode!', 32);
+    c.glow('irboxG', C.data, true);
+    decG.innerHTML = '';
+    const HX0 = IRX, HY0 = IRT + 57;
+    const hex = '1642'.split('').map(h => txt(decG, HX0, HY0, h, 'val', { fill: C.data, opacity: 0 }));
+    const bits = BITS.map((b, i) => {
+      const bg = el('g', { opacity: 0, transform: `translate(${nibX(i)},${BITY})` }, decG);
+      el('rect', { x: -16, y: -22, width: 32, height: 44, rx: 5, fill: '#fffdf8', stroke: '#b9ad97', 'stroke-width': 2 }, bg);
+      txt(bg, 0, 9, b, 'val', { 'font-size': 26 });
+      return bg;
+    });
+    await c.tween(900, t => hex.forEach((h, k) => {
+      const tx = (nibX(4 * k) + nibX(4 * k + 3)) / 2;
+      h.setAttribute('x', HX0 + (tx - HX0) * t); h.setAttribute('y', HY0 + (BITY - 40 - HY0) * t); h.setAttribute('opacity', Math.min(1, t * 2));
+    }));
+    for (let k = 0; k < 4; k++) await c.tween(240, t => { for (let j = 0; j < 4; j++) bits[4 * k + j].setAttribute('opacity', t); });
+    await c.wait(c.instant ? 0 : 350);
+    c.caption('The bits split into <b>fields</b>: <span style="color:' + C.op + '">0001</span> = ADD, <span style="color:' + C.dr + '">DR = R3</span>, <span style="color:' + C.sr1 + '">SR1 = R1</span>, <span style="color:' + C.mode + '">mode 0</span> (use a register), <span style="color:' + C.sr2 + '">SR2 = R2</span>.');
+    await c.tween(1100, t => {
+      hex.forEach(h => h.setAttribute('opacity', 1 - t));
+      bits.forEach((bg, i) => {
+        bg.setAttribute('transform', `translate(${nibX(i) + (fldX(i) - nibX(i)) * t},${BITY})`);
+        const r = bg.querySelector('rect'), tx = bg.querySelector('text'), col = FIELDS[fieldOf(i)].col;
+        if (t > .5) { r.setAttribute('stroke', col); r.setAttribute('fill', col + '1a'); tx.setAttribute('fill', col); }
+      });
+    });
+    hex.forEach(h => h.remove());
+    FIELDS.forEach((f, j) => {
+      const x1 = fldX(f.a) - 17, x2 = fldX(f.b) + 17, cx = (x1 + x2) / 2;
+      const lg = el('g', { opacity: 0, id: 'fld' + j }, decG);
+      el('rect', { x: x1, y: BITY + 28, width: x2 - x1, height: 4, rx: 2, fill: f.col }, lg);
+      txt(lg, cx, BITY + 54, f.l1, '', { 'text-anchor': 'middle', 'font-size': 20, 'font-weight': 600, fill: f.col });
+      txt(lg, cx, BITY + 80, f.l2, 'row', { 'text-anchor': 'middle', 'font-size': 23, 'font-weight': 700, fill: f.col });
+    });
+    for (let j = 0; j < FIELDS.length; j++) await c.tween(200, t => $('fld' + j).setAttribute('opacity', t));
+    c.glow('irboxG', C.data, false);
+    $('irsum').textContent = '= ADD R3, R1, R2'; $('irsum').setAttribute('opacity', 0);
+    await c.tween(500, t => $('irsum').setAttribute('opacity', t));
+  },
+  async c => {
+    c.badge('DECODE · state 32');
+    c.caption('The director reads the opcode: <b style="color:' + C.op + '">0001</b> = ADD. So the next state is <b>state 1</b>.');
+    await c.say('cond', '');
+    c.glow('fld0', C.op, true);
+    for (let i = 0; i < 4; i++) c.glow(decG.children[i], C.op, true);
+    await c.signal('0001 = ADD → state 1');
+    await c.wait(c.instant ? 0 : 500);
+    await c.clip(1); c.hop(COND);
+    for (let i = 0; i < 4; i++) c.glow(decG.children[i], C.op, false);
+    c.glow('fld0', C.op, false);
+  },
+  // 4. EXECUTE ADD — state 1
+  async c => {
+    c.badge('EXECUTE · state 1');
+    c.caption('State 1: cubbies <b>R1</b> = ' + cardD('x0005') + ' and <b>R2</b> = ' + cardD('x000A') + ' send their values to the ALU.');
+    await c.signal('SR1 = R1,   SR2 = R2', 1);
+    c.hl('rrow1', C.sr1); c.hl('rrow2', C.sr2);
+    await c.bounce('rackG', 6, 300);
+    const a = c.token('x0005', C.data, cubC(1)[0], cubY(1) + 52), b = c.token('x000A', C.data, cubC(2)[0], cubY(2) + 52);
+    await Promise.all([c.appear(a), c.appear(b)]);
+    await Promise.all([c.move(a, [[1340, cubY(1) + 52], [1340, 424]], 1200), c.move(b, [[1480, cubY(2) + 52], [1480, 424]], 1200)]);
+  },
+  async c => {
+    c.badge('EXECUTE · state 1');
+    c.caption('The director calls <b>ALUK = ADD</b>, so the ALU operator presses <b>+</b> and <b>=</b> on the calculator: ' + cardD('x0005') + ' + ' + cardD('x000A') + ' = ' + cardD('x000F') + '.');
+    await c.signal('ALUK = ADD!', 1);
+    await c.setVal('calcmode', 'ALUK = ADD');
+    const a = c.token('x0005', C.data, 1340, 424), b = c.token('x000A', C.data, 1480, 424);
+    if (a) { a.setAttribute('opacity', 1); b.setAttribute('opacity', 1); }
+    await Promise.all([c.move(a, [[1360, AY + 86]], 700), c.move(b, [[1460, AY + 86]], 700)]);
+    await Promise.all([c.drop(a, 200), c.drop(b, 200)]);
+    await c.setVal('calcexpr', 'x0005 + x000A');
+    for (const k of [B_PLUS, B_EQ]) { // the operator presses + then =
+      const [rx, ry] = opReach(k);
+      await c.pose(OP, { la: [rx + 4, ry - 10] }, 260);
+      btns[k].r.style.fill = '#e8590c';
+      await Promise.all([
+        c.tween(180, t => btns[k].bg.setAttribute('transform', `translate(0,${3 * Math.sin(Math.PI * t)})`), x => x),
+        c.pose(OP, { la: [rx, ry] }, 120)
+      ]);
+      btns[k].r.style.fill = k === B_PLUS ? '#ffd8a8' : '#fffdf8';
+      await c.wait(c.instant ? 0 : 140);
+    }
+    await c.pose(OP, { la: OP.def.la }, 250);
+    await c.setVal('calc', '= x000F');
+    await Promise.all([c.bounce('calcG', 10, 420), c.hop(OP, 12, 420)]);
+    c.flash('calcbody', C.data, 700);
+  },
+  async c => {
+    c.badge('EXECUTE · state 1');
+    c.caption('<b>GateALU</b> and <b>LD.REG</b>: the courier carries ' + cardD('x000F') + ' to <b>R3</b> (the DR).');
+    await c.signal('GateALU!  LD.REG!  LD.CC!', 1);
+    await c.walkTo([], STUB.ALU, BUS_BOT, 1500);
+    await c.door('gateALU', true, C.data);
+    const t = c.token('x000F', C.data, STUB.ALU, AY + AH - 24); await c.appear(t, 250);
+    await c.give(t, 450);
+    await c.door('gateALU', false);
+    await c.walkTo([[BUS_L, BUS_BOT], [BUS_L, BUS_TOP]], STUB.REG, BUS_TOP, 3200);
+    c.hl('rrow1', '', false); c.hl('rrow2', '', false);
+    const k = c.take(); await c.move(k, [[STUB.REG, 160], [cubC(3)[0], 160], [cubC(3)[0], cubY(3) + 52]], 800);
+    c.hl('rrow3', C.dr);
+    await c.drop(k, 150); await c.setVal('r3', 'x000F', C.dr); c.bounce('rackG', 6, 300);
+    // LD.CC: LOGIC looks at the value written to the register
+    c.caption('<b>LD.CC</b>: <b>LOGIC</b> looks at the value written to the register. ' + cardD('x000F') + ' is positive, so the seesaw tips right and the <b>P</b> light turns on: <b>N Z P</b> = <span class="k">0 0 1</span>.');
+    await c.draw('g-nzp', 800);
+    const s = c.token('x000F', C.data, cubC(3)[0], cubY(3) + 52); await c.appear(s, 200);
+    await c.move(s, [[cubC(3)[0] + 40, SSY - 80], [SSX, SSY - 22]], 800);
+    if (s) s.remove();
+    ssCard.setAttribute('opacity', 1);
+    await c.wait(c.instant ? 0 : 300);
+    await c.tween(700, t => seesaw(13 * t + 3 * Math.sin(Math.PI * t)), x => x);   // tips right (positive), with a little overshoot
+    LAMP[2].lamp.style.fill = '#ffd43b'; c.glow(LAMP[2].lamp, C.gold, true);
+    await Promise.all(['0', '0', '1'].map((b, k) => { LAMP[k].bit.textContent = b; return c.bounce(LAMP[k].bit, 6, 300); }));
+  },
+  // 5. closing
+  async c => {
+    c.badge('one instruction');
+    const PH = { 18: 'FETCH', 28: 'FETCH', 30: 'FETCH', 32: 'DECODE', 1: 'EXECUTE' };
+    const capHTML = cur => 'The numbers on the director’s <b>clipboard</b> are the control’s <b>FSM states</b> (from the LC-3 state diagram in the textbook): ' +
+      [18, 28, 30].map(s => `<span class="${s === cur ? 'k' : ''}">${s}</span>`).join(', ') + ' = <b>FETCH</b> · ' +
+      `<span class="${cur === 32 ? 'k' : ''}">32</span> = <b>DECODE</b> · <span class="${cur === 1 ? 'k' : ''}">1</span> = <b>EXECUTE</b> (ADD writes R3 in the same tick). Then back to 18.`;
+    c.caption(capHTML(0));
+    c.hl('rrow3', '', false);
+    const WHO = { 18: ['pcboxG', 'odoG', 'marboxG'], 28: ['marboxG', 'cabG', 'mdrboxG', 'bellG'], 30: ['mdrboxG', 'irboxG'], 32: ['irboxG'], 1: ['rackG', 'calcG', 'nzpG'] };
+    const PPL = { 18: [COUR], 28: [LIB], 30: [COUR], 32: [], 1: [OP, COUR] };   // the people hop
+    if (c.instant) { $('clipnum').textContent = '18'; await c.say('cond', 'Next instruction!'); return; }
+    await c.say('cond', '');
+    for (const s of [18, 28, 30, 32, 1]) {
+      c.badge(PH[s] + ' · state ' + s);
+      $('cap').innerHTML = capHTML(s);
+      c.glow('clipG', C.gold, true);   // point at the clipboard: this number is the FSM state
+      await Promise.all([c.clip(s), c.say('cond', 'State ' + s + ': ' + PH[s])]);
+      await c.bounce('clipG', 8, 350);
+      WHO[s].forEach(id => c.glow(id, C.gold, true));
+      await Promise.all(WHO[s].map(id => c.bounce(id, 10, 500)).concat([COND, ...PPL[s]].map(F => c.hop(F, 18, 500))));
+      await c.wait(450);
+      WHO[s].forEach(id => c.glow(id, C.gold, false));
+      c.glow('clipG', C.gold, false);
+    }
+    c.badge('one instruction');
+    $('cap').innerHTML = capHTML(0);
+    await c.say('cond', '');
+    await c.clip(18);
+    await c.say('cond', 'Next instruction!');
+  },
+  // 6. cast & credits
+  async c => {
+    c.badge('cast & credits');
+    c.caption('');
+    credG.innerHTML = '';
+    await c.say('cond', '');
+    const stage = GROUPS.map(id => $(id)).concat([decG, tokG]), op0 = stage.map(n => +(n.getAttribute('opacity') ?? 1));
+    await c.tween(800, t => stage.forEach((n, i) => n.setAttribute('opacity', op0[i] * (1 - t))));
+    const title = txt(credG, 960, 78, 'Cast & credits', '', { 'text-anchor': 'middle', 'font-size': 50, 'font-weight': 300, opacity: 0 });
+    await c.tween(500, t => title.setAttribute('opacity', t));
+    const rows = [];
+    const heading = (s, y) => { const hg = el('g', { opacity: 0 }, credG); txt(hg, 330, y, s, '', { 'font-size': 30, 'font-weight': 800, fill: C.ink }); el('line', { x1: 330, y1: y + 10, x2: 1650, y2: y + 10, stroke: '#c9b895', 'stroke-width': 2 }, hg); rows.push(hg); };
+    const row = ([src, who, part, job], y) => {
+      const rg = el('g', { opacity: 0 }, credG);
+      if (src === 'pointer') pointerIcon(400, y - 8, rg); else iconOf(src, 400, y - 8, src === doorPC ? 40 : 76, 42, rg);
+      txt(rg, 470, y, who, '', { 'font-size': 25, 'font-weight': 700 });
+      txt(rg, 720, y, part, '', { 'font-size': 24, 'font-weight': 700, fill: C.mode });
+      txt(rg, 1110, y, job, '', { 'font-size': 23, fill: '#5c564e' });
+      rows.push(rg);
+    };
+    heading('The people', 140);
+    PEOPLE().forEach((r, i) => row(r, 192 + i * 50));
+    heading('The props', 412);
+    PROPS().forEach((r, i) => row(r, 462 + i * 47));
+    for (const rg of rows) {
+      c.tween(450, t => { rg.setAttribute('opacity', t); rg.setAttribute('transform', `translate(0,${16 * (1 - t)})`); });
+      await c.wait(c.instant ? 0 : 220);
+    }
+    await c.wait(c.instant ? 0 : 600);
+    const sum = txt(credG, 960, 1022, PHASES, '', { 'text-anchor': 'middle', 'font-size': 32, 'font-weight': 700, fill: C.ink, opacity: 0 });
+    await c.tween(900, t => sum.setAttribute('opacity', t));
+  }
+];
+
+// ---------- navigation + play ----------
+let playing = false, holdTimer = null, sceneDone = false;
+function setPlaying(on) {
+  playing = on; clearTimeout(holdTimer);
+  const b = $('play'); b.textContent = on ? '❚❚ Pause' : '▶ Play'; b.classList.toggle('on', on);
+}
+function sceneFinished(myGen) {
+  sceneDone = true;
+  if (!playing || myGen !== gen) return;
+  if (cur >= scenes.length - 1) { setPlaying(false); return; }
+  const capLen = $('cap').textContent.length;
+  const hold = HOLD_MS + Math.min(2000, Math.max(0, capLen - 110) * 12);   // longer captions get a bit more time
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { if (playing && myGen === gen) goto(cur + 1, true); }, hold);
+}
+function goto(n, animate) {
+  n = Math.max(0, Math.min(scenes.length - 1, n));
+  clearTimeout(holdTimer);
+  gen++; cur = n; sceneDone = false; const myGen = gen, c = makeCtx(myGen);
+  resetAll();
+  $('counter').textContent = `Scene ${n + 1} / ${scenes.length}`;
+  $('back').disabled = n === 0; $('next').disabled = n === scenes.length - 1;
+  (async () => {
+    try {
+      for (let i = 0; i < n; i++) await scenes[i](c);
+      c.instant = !animate || REDUCED;
+      await scenes[n](c);
+      sceneFinished(myGen);
+    } catch (e) { if (e !== CANCEL) { console.error(e); window.__err = String(e && e.stack || e); } }
+  })();
+}
+function togglePlay() {
+  if (playing) { setPlaying(false); return; }
+  setPlaying(true);
+  if (cur >= scenes.length - 1) goto(0, true);          // at the end: start over
+  else if (sceneDone) goto(cur + 1, true);              // scene already finished: go on now
+  // otherwise the current animation is still running; Play takes over when it ends
+}
+$('next').onclick = () => goto(cur + 1, true);
+$('back').onclick = () => { setPlaying(false); goto(cur - 1, false); };
+$('replay').onclick = () => goto(cur, true);
+$('restart').onclick = () => { setPlaying(false); goto(0, true); };
+$('play').onclick = () => togglePlay();
+document.querySelectorAll('header button').forEach(b => b.addEventListener('click', () => b.blur()));  // so Space never "clicks" a focused button
+document.addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); if (cur < scenes.length - 1) goto(cur + 1, true); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); if (cur > 0) { setPlaying(false); goto(cur - 1, false); } }
+  else if (e.key === 'r' || e.key === 'R') goto(cur, true);
+  else if (e.key === 'Home') { e.preventDefault(); setPlaying(false); goto(0, true); }
+});
+window.__goto = goto; window.__state = () => ({ cur, playing, sceneDone, n: scenes.length, err: window.__err || null });
+goto(0, true);
+</script>
+</body>
+</html>

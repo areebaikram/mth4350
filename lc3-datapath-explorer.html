@@ -51,10 +51,6 @@
   .mbit.used { outline: 2px solid var(--hl); }
   #barRtl { display: none; font-family: var(--mono); font-size: .84rem; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
   body.details #barRtl { display: block; }
-  .speed { font-size: .85rem; display: flex; align-items: center; gap: 4px; }
-  .speed select { padding: 2px; border-radius: 5px; border: 1px solid #888; background: #fff; }
-  #play { min-width: 92px; }
-  .phlbl { font-size: .8rem; color: var(--muted); margin-right: -8px; }
   .btn { border: 1px solid #888; background: #fff; border-radius: 6px; padding: 4px 11px; cursor: pointer; }
   .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 700; padding: 5px 20px; }
   .btn:disabled { opacity: .4; cursor: default; }
@@ -64,7 +60,24 @@
   .ph.unused { color: #6b6b76; background: #fff; border-style: dashed; font-weight: 500; }
   .ph.on { background: var(--hl); border-color: #b89100; }
   .opt { font-size: .85rem; display: flex; align-items: center; gap: 4px; cursor: pointer; }
-  .timeline { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
+  /* the path strip: this instruction's states, in order */
+  .timeline { display: flex; flex-wrap: wrap; gap: 4px 2px; align-items: stretch; }
+  .pbox { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-width: 64px; max-width: 11em; padding: 2px 6px 3px; border: 2px solid var(--line); border-radius: 7px; background: #fff; cursor: pointer; font: inherit; color: var(--ink); }
+  .pbox .pn { font-family: var(--mono); font-weight: 800; font-size: 1.4rem; line-height: 1.1; }
+  .pbox .pph { font-size: .88rem; font-weight: 700; letter-spacing: 0; color: #4a4a55; line-height: 1.1; text-align: center; }
+  .pbox .pph span { display: block; }
+  .pbox .pdots { font-size: .7rem; line-height: 1; letter-spacing: 2px; color: #8a6d00; min-height: 0; }
+  .pbox .pdots:empty { display: none; }
+  .pbox.past { background: var(--tint); border-color: #9db8e8; }
+  .pbox.now { background: var(--hl); border-color: #8a6d00; }
+  .pbox.now .pph { color: var(--ink); }
+  .parr, .pend { align-self: center; color: var(--muted); font-weight: 700; }
+  .parr { padding: 0 1px; }
+  .pend { font-size: .9rem; text-align: center; line-height: 1.15; border: 2px dashed var(--line); border-radius: 7px; padding: 3px 7px; }
+  /* the caption for each camera stop */
+  #stopcap { margin-top: 5px; min-height: 2.6em; font-size: 1.02rem; line-height: 1.3; }
+  #stoplbl { font-weight: 800; margin-right: 8px; white-space: nowrap; }
+  #stopcap .mw { font-weight: 700; color: var(--ctl); }
   .opts { margin-bottom: 7px; }
   .opts .opt { margin-bottom: 2px; }
   .opts .note { color: var(--muted); }
@@ -123,6 +136,8 @@
   svg text { font-family: Helvetica, Arial, sans-serif; }
   .w0 { fill: none; stroke: #33333c; stroke-width: 1.5; }
   .wlit { fill: none; stroke-width: 4.5; stroke-linejoin: round; stroke-linecap: round; }
+  .wlit.focus { stroke-width: 8; }
+  .wchev { stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke; pointer-events: none; }
   .wflow { fill: none; stroke: #fff; stroke-width: 1.6; stroke-dasharray: 5 9; animation: flow .8s linear infinite; }
   .wflow.k-addr { stroke-dasharray: 10 4; stroke-width: 1.8; }
   .wflow.k-data { stroke-dasharray: .1 13.9; stroke-width: 2.8; stroke-linecap: round; }
@@ -153,20 +168,57 @@
   .ftx { font-size: 11.5px; text-anchor: middle; fill: var(--ink); pointer-events: none; }
   .fid { font-size: 10.5px; font-weight: 800; text-anchor: middle; fill: var(--ink); pointer-events: none; }
   .fop { font-size: 10px; font-weight: 700; text-anchor: middle; fill: var(--muted); }
-  @media (min-width: 1700px) {
+  /* greying out parts, and the info card */
+  #dp .dimpart { opacity: .2; }
+  #dp text.dimpart { opacity: .32; }
+  body.dimming .comp.active { stroke-width: 2.8; }
+  body.dimming .comp.loaded { stroke-width: 3.4; }
+  #dp [data-part] { cursor: pointer; }
+  #dp .tag, #dp .hovg { pointer-events: none; }
+  #dp .picked { stroke: #f0a020 !important; stroke-width: 3.5 !important; }
+  .dpscroll { position: relative; }
+  .dpcard { position: absolute; z-index: 4; width: 290px; background: #fff; border: 2px solid var(--ink); border-radius: 8px; padding: 8px 11px 9px; box-shadow: 0 4px 16px rgba(0,0,0,.18); font-size: .88rem; }
+  .dpcard h3 { margin: 0 22px 4px 0; font-size: 1rem; }
+  .dpcard p { margin: 0 0 5px; }
+  .dpcard .use { color: var(--muted); font-size: .82rem; }
+  .dpcard .x { position: absolute; top: 3px; right: 5px; border: 0; background: none; font-size: 1.2rem; line-height: 1; cursor: pointer; padding: 2px 5px; color: var(--muted); }
+  .dpcard .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .dpcard .btn { font-size: .8rem; padding: 2px 8px; }
+  #followAll { font-weight: 700; border-color: var(--ink); }
+  #unzoom { position: absolute; top: 4px; right: 4px; z-index: 3; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  .opts .sep { border-top: 1px solid var(--line); margin: 5px 0 4px; }
+  .more > summary { font-size: .85rem; cursor: pointer; color: var(--muted); margin-top: 3px; }
+  .more[open] > summary { margin-bottom: 3px; }
+  .more .opt { margin-left: 14px; }
+  .fsmhd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .fsmhd h2 { margin: 0; }
+  #fsmWhole { font-size: .8rem; padding: 2px 9px; white-space: nowrap; }
+  /* FSM beside the datapath */
+  .fsmscroll { overflow: auto; position: relative; }
+  .fsmnotes > summary { display: none; }
+  body.side .fsmnotes > summary { display: list-item; font-size: .8rem; color: var(--muted); cursor: pointer; margin-top: 4px; }
+  body.side .main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  body.side #detail { display: none; }
+  body.side #dp { max-height: calc(100vh - var(--barh, 84px) - 14px); }
+  body.side #fsm { min-width: 560px; }
+  body.side .statecard { min-height: 0; }
+  body.side .fid { font-size: 15px; }         /* the map is smaller here, so bigger state numbers */
+  body.side .fop { font-size: 12px; }
+  body.side #fsmcard h2 { margin-bottom: 2px; }
+    @media (min-width: 1700px) {
     html { font-size: 18px; }
     .main { grid-template-columns: minmax(0, 1fr) clamp(430px, 25vw, 520px); }
     .top { grid-template-columns: 400px minmax(0, 1fr); }
   }
   @media (max-width: 1100px) {
-    .main, .detgrid { grid-template-columns: minmax(0, 1fr); }
+    .main, .detgrid, body.side .main { grid-template-columns: minmax(0, 1fr); }
     .statecard { min-height: 0; }
     #barRtl { display: block; }
   }
   @media (max-width: 760px) {
     .top { grid-template-columns: minmax(0, 1fr); }
     .bit { font-size: .85rem; } .fname { font-size: .55rem; }
-    .phases, .phlbl, #barAsm, #mini, .speed { display: none; }
+    #barAsm, #mini { display: none; }
     .dpscroll { overflow-x: auto; }
     #dp { min-width: 760px; max-height: none; }
   }
@@ -201,37 +253,48 @@
       <button class="btn" id="reset">Start again</button>
       <button class="btn" id="back" aria-label="Previous clock cycle">&#9664; Back</button>
       <button class="btn primary" id="step">Step &#9654;</button>
-      <button class="btn" id="play">Play</button>
-      <label class="speed">Speed
-        <select id="speed" autocomplete="off"><option value="4000">Slow</option><option value="2000" selected>Normal</option><option value="1000">Fast</option></select>
-      </label>
-      <span class="phlbl">Phase:</span>
-      <div class="phases" id="phases"></div>
-    </div>
-    <div class="barrow">
+      <button class="btn" id="followAll" type="button" hidden aria-pressed="false">Whole datapath</button>
       <span id="barAsm"></span>
       <div id="mini" aria-hidden="true"></div>
-      <div class="timeline" id="timeline"></div>
     </div>
+    <div class="barrow">
+      <div class="timeline" id="timeline" aria-label="The states of this instruction"></div>
+    </div>
+    <div id="stopcap" aria-live="polite"><span id="stoplbl"></span><span id="stoptxt"></span></div>
     <div id="barRtl"></div>
   </div>
 
   <div class="main">
     <div class="dp">
-      <div class="dpscroll"><svg id="dp" viewBox="0 0 1040 895" role="img" aria-label="LC-3 data path"></svg></div>
+      <div class="dpscroll" id="dpwrap"><svg id="dp" viewBox="0 0 1040 895" role="img" aria-label="LC-3 data path"></svg>
+        <button class="btn" id="unzoom" type="button" hidden>Show whole datapath</button>
+        <div class="dpcard" id="dpcard" role="dialog" aria-labelledby="dpcardT" hidden>
+          <button class="x" id="dpcardX" type="button" aria-label="Close">&times;</button>
+          <h3 id="dpcardT"></h3>
+          <p id="dpcardP"></p>
+          <p class="use" id="dpcardU"></p>
+          <div class="row"><button class="btn" id="dpcardZoom" type="button">Zoom in on this part</button><button class="btn" id="dpcardAll" type="button">Show whole datapath</button></div>
+        </div>
+      </div>
       <div class="legend">
         <span><svg viewBox="0 0 34 8" aria-hidden="true"><path d="M0 4H34" stroke="#7d28a0" stroke-width="4.5"/><path d="M0 4H34" class="wflow k-addr" style="animation:none"/></svg>address (dashes)</span>
         <span><svg viewBox="0 0 34 8" aria-hidden="true"><path d="M0 4H34" stroke="#1464d2" stroke-width="4.5"/><path d="M0 4H34" class="wflow k-data" style="animation:none"/></svg>data (dots)</span>
         <span><i style="background:var(--f-off)"></i>instruction field (same color as its bits)</span>
         <span><i class="box" style="background:var(--tint)"></i>in use this cycle</span>
         <span><i class="box" style="background:var(--hl)"></i>loads a new value at the end of this cycle (drawn with the new value)</span>
+        <span id="lgDim"><i class="box" style="background:#fff;opacity:.35"></i><span id="lgDimT">grey: this instruction does not use it</span></span>
+        <span>Click any part to see what it does.</span>
       </div>
     </div>
-    <div>
+    <div id="sidecol">
       <div class="opts">
-        <label class="opt"><input type="checkbox" id="optDetail" autocomplete="off"> Control signals and FSM <span class="note">(below the datapath)</span></label>
-        <a id="jump" href="#detail" hidden>Go to the control signals and FSM</a>
-        <label class="opt"><input type="checkbox" id="optAcv" autocomplete="off"> Show ACV (access check) states</label>
+        <label class="opt"><input type="checkbox" id="optDim" autocomplete="off" checked> Grey out parts this instruction doesn't use</label>
+        <label class="opt"><input type="checkbox" id="optFollow" autocomplete="off" checked> Zoom to follow each step</label>
+        <details class="more" id="more"><summary>More options</summary>
+          <label class="opt"><input type="checkbox" id="optSide" autocomplete="off"> FSM beside the datapath</label>
+          <label class="opt"><input type="checkbox" id="optDetail" autocomplete="off"> Control signals and FSM <span class="note">(below the datapath)</span></label>
+          <a id="jump" href="#detail" hidden>Go to the control signals and FSM</a>
+        </details>
       </div>
       <div class="card statecard" aria-live="polite">
         <div class="statehd"><span id="stnum"></span><span id="stcnt"></span></div>
@@ -270,14 +333,16 @@
   </div>
 
   <div id="detail">
-    <div class="detgrid">
-      <div class="card">
-        <h2>Inside the control box: the finite state machine</h2>
-        <svg id="fsm" viewBox="0 0 1100 532" role="img" aria-label="LC-3 finite state machine"></svg>
+    <div class="detgrid" id="detgrid">
+      <div class="card" id="fsmcard">
+        <div class="fsmhd"><h2>Inside the control box: the finite state machine</h2><button class="btn" id="fsmWhole" type="button" aria-pressed="false">Whole FSM</button></div>
+        <div class="fsmscroll" id="fsmscroll"><svg id="fsm" viewBox="0 0 1100 532" role="img" aria-label="LC-3 finite state machine"></svg></div>
+        <details class="fsmnotes" id="fsmnotes" open><summary>Notes on this map</summary>
         <p class="foot">State numbers follow Patt &amp; Patel Figure C.2. Each box is one state. Memory states wait until the memory is ready (R = 1); this applet treats memory as ready after one cycle. Interrupts are left out, so the [INT] check in state 18 is not shown. Chapter 4's "States 1 to 4" are this machine's states 18, 28, 30, and 32. &dagger; TRAP follows the older LC-3 used in our activity: R7 &lt;- PC, return with RET. States 28&dagger; and 30&dagger; use the older book's numbers and are different from fetch states 28 and 30. The newer LC-3 uses a supervisor stack instead.</p>
+        </details>
         <p class="foot" id="fsmstop" hidden></p>
       </div>
-      <div class="card">
+      <div class="card" id="sigcard">
         <h2>Control signals in this state</h2>
         <table class="sigt" id="sig"></table>
         <p class="foot">Green means the signal is doing something this cycle. A dash means the value does not matter. MIO.EN also chooses the input to MDR: YES takes the value from memory, and NO takes the value from the bus. Table C.1 of the book gives only the names; the bit patterns in parentheses simply number those names in order.</p>
@@ -324,34 +389,34 @@ const ST = {
   32: { label:'32', rtl:['BEN <- IR[11]&N + IR[10]&Z + IR[9]&P', '[IR[15:12]]'], ph:['DECODE'], sig:{ 'LD.BEN':1 },
         val: x => [`BEN <- ${x.a.BEN}`, `opcode ${bin(x.ir >> 12, 4)} = ${OPNAME[x.ir >>> 12]}, go to state ${x.nextLabel}`],
         say: 'Control reads the opcode bits IR[15:12] and picks the next state. It also computes BEN, which only BR will use.' },
-  1:  { label:'1', rtl:['DR <- SR1 + OP2', 'set CC'], ph:['FETCH OPERANDS','EXECUTE','STORE RESULT'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'ADD', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
+  1:  { label:'1', rtl:['DR <- SR1 + OP2', 'set CC'], ph:['FETCH OPERANDS','EXECUTE'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'ADD', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
         val: x => [`${dest(x)} <- ${h(x.i.a)} + ${h(x.i.b)} = ${h(x.i.alu)}`, `CC = ${x.cc}`],
         say: x => `One state does three phases: read the operands, add in the ALU, and write the result. OP2 is ${(x.ir >> 5) & 1 ? 'the sign-extended imm5' : 'SR2'} because IR[5] = ${(x.ir >> 5) & 1}.` },
-  5:  { label:'5', rtl:['DR <- SR1 & OP2', 'set CC'], ph:['FETCH OPERANDS','EXECUTE','STORE RESULT'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'AND', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
+  5:  { label:'5', rtl:['DR <- SR1 & OP2', 'set CC'], ph:['FETCH OPERANDS','EXECUTE'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'AND', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
         val: x => [`${dest(x)} <- ${h(x.i.a)} & ${h(x.i.b)} = ${h(x.i.alu)}`, `CC = ${x.cc}`],
         say: x => `Same path as ADD, but ALUK tells the ALU to AND. OP2 is ${(x.ir >> 5) & 1 ? 'the sign-extended imm5' : 'SR2'} because IR[5] = ${(x.ir >> 5) & 1}.` },
-  9:  { label:'9', rtl:['DR <- NOT(SR)', 'set CC'], ph:['FETCH OPERANDS','EXECUTE','STORE RESULT'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'NOT', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
+  9:  { label:'9', rtl:['DR <- NOT(SR)', 'set CC'], ph:['FETCH OPERANDS','EXECUTE'], sig:{ 'LD.REG':1, 'LD.CC':1, GateALU:1, ALUK:'NOT', SR1MUX:'IR[8:6]', DRMUX:'IR[11:9]' },
         val: x => [`${dest(x)} <- NOT ${h(x.i.a)} = ${h(x.i.alu)}`, `CC = ${x.cc}`],
         say: 'NOT uses only the A input of the ALU. There is no second operand.' },
   14: { label:'14', rtl:['DR <- PC + off9'], ph:['EVALUATE ADDRESS','STORE RESULT'], sig:{ 'LD.REG':1, GateMARMUX:1, MARMUX:'ADDER', ADDR1MUX:'PC', ADDR2MUX:'PCoffset9', DRMUX:'IR[11:9]' },
         val: x => [addrv(x, `${dest(x)} <-`)], say: 'The adder computes the address, and the address itself goes into DR. LEA never touches memory, and PC here is the incremented PC.' },
-  2:  { label:'2', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: ADDR_SAY + ' PC here is already the incremented PC.' },
-  6:  { label:'6', rtl:['MAR <- BaseR + off6'], acvSet:1, ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ ...OFF6B }, val: x => [addrv(x, 'MAR <-')], say: 'BaseR comes out of SR1 OUT, and the adder adds the sign-extended offset6. The result goes into MAR.' },
-  10: { label:'10', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: 'Same address as LD, but this location holds a pointer, not the data.' },
-  11: { label:'11', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: 'Same address as ST, but this location holds a pointer to where the data will go.' },
-  3:  { label:'3', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS','STORE RESULT'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: ADDR_SAY },
-  7:  { label:'7', rtl:['MAR <- BaseR + off6'], acvSet:1, ph:['EVALUATE ADDRESS','STORE RESULT'], sig:{ ...OFF6B }, val: x => [addrv(x, 'MAR <-')], say: 'BaseR comes out of SR1 OUT, and the adder adds the sign-extended offset6. The result goes into MAR.' },
-  17: { label:'17', rtl:['[ACV]'], acv:1, ph:['FETCH OPERANDS'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks the pointer address for a violation. ACV is always 0 in this applet.' },
-  19: { label:'19', rtl:['[ACV]'], acv:1, ph:['FETCH OPERANDS'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks the pointer address for a violation. ACV is always 0 in this applet.' },
+  2:  { label:'2', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: ADDR_SAY + ' PC here is already the incremented PC.' },
+  6:  { label:'6', rtl:['MAR <- BaseR + off6'], acvSet:1, ph:['EVALUATE ADDRESS'], sig:{ ...OFF6B }, val: x => [addrv(x, 'MAR <-')], say: 'BaseR comes out of SR1 OUT, and the adder adds the sign-extended offset6. The result goes into MAR.' },
+  10: { label:'10', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: 'Same address as LD, but this location holds a pointer, not the data.' },
+  11: { label:'11', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: 'Same address as ST, but this location holds a pointer to where the data will go.' },
+  3:  { label:'3', rtl:['MAR <- PC + off9'], acvSet:1, ph:['EVALUATE ADDRESS'], sig:{ ...OFF9PC }, val: x => [addrv(x, 'MAR <-')], say: ADDR_SAY },
+  7:  { label:'7', rtl:['MAR <- BaseR + off6'], acvSet:1, ph:['EVALUATE ADDRESS'], sig:{ ...OFF6B }, val: x => [addrv(x, 'MAR <-')], say: 'BaseR comes out of SR1 OUT, and the adder adds the sign-extended offset6. The result goes into MAR.' },
+  17: { label:'17', rtl:['[ACV]'], acv:1, ph:['EVALUATE ADDRESS'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks the pointer address for a violation. ACV is always 0 in this applet.' },
+  19: { label:'19', rtl:['[ACV]'], acv:1, ph:['EVALUATE ADDRESS'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks the pointer address for a violation. ACV is always 0 in this applet.' },
   35: { label:'35', rtl:['[ACV]'], acv:1, ph:['FETCH OPERANDS'], sig:{}, val: () => ['ACV = 0, continue'], say: 'Control checks the address for a violation. ACV is always 0 in this applet.' },
-  24: { label:'24', rtl:['MDR <- M[MAR]'], ph:['FETCH OPERANDS'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'First data read: memory returns the pointer.' },
-  29: { label:'29', rtl:['MDR <- M[MAR]'], ph:['FETCH OPERANDS'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Memory returns the pointer, even though STI will end with a write.' },
-  26: { label:'26', rtl:['MAR <- MDR'], acvSet:1, ph:['FETCH OPERANDS'], sig:{ GateMDR:1, 'LD.MAR':1 }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The pointer goes from MDR over the bus into MAR, so the next read follows the pointer.' },
-  31: { label:'31', rtl:['MAR <- MDR'], acvSet:1, ph:['STORE RESULT'], sig:{ GateMDR:1, 'LD.MAR':1 }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The pointer goes from MDR over the bus into MAR, so the write will go where the pointer says.' },
+  24: { label:'24', rtl:['MDR <- M[MAR]'], ph:['EVALUATE ADDRESS'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'First data read: memory returns the pointer.' },
+  29: { label:'29', rtl:['MDR <- M[MAR]'], ph:['EVALUATE ADDRESS'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Memory returns the pointer, even though STI will end with a write.' },
+  26: { label:'26', rtl:['MAR <- MDR'], acvSet:1, ph:['EVALUATE ADDRESS'], sig:{ GateMDR:1, 'LD.MAR':1 }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The pointer goes from MDR over the bus into MAR, so the next read follows the pointer.' },
+  31: { label:'31', rtl:['MAR <- MDR'], acvSet:1, ph:['EVALUATE ADDRESS'], sig:{ GateMDR:1, 'LD.MAR':1 }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The pointer goes from MDR over the bus into MAR, so the write will go where the pointer says.' },
   25: { label:'25', rtl:['MDR <- M[MAR]'], ph:['FETCH OPERANDS'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Memory returns the data. LD, LDR, and LDI all share this state.' },
   27: { label:'27', rtl:['DR <- MDR', 'set CC'], ph:['STORE RESULT'], sig:{ GateMDR:1, 'LD.REG':1, 'LD.CC':1, DRMUX:'IR[11:9]' },
         val: x => [`${dest(x)} <- ${h(x.i.bus)}`, `CC = ${x.cc}`], say: 'MDR goes over the bus into the destination register. LOGIC sees the same bus value and sets N, Z, or P.' },
-  23: { label:'23', rtl:['MDR <- SR'], acvChk:1, ph:['FETCH OPERANDS','STORE RESULT'], sig:{ 'LD.MDR':1, 'MIO.EN':0, GateALU:1, ALUK:'PASSA', SR1MUX:'IR[11:9]' },
+  23: { label:'23', rtl:['MDR <- SR'], acvChk:1, ph:['FETCH OPERANDS'], sig:{ 'LD.MDR':1, 'MIO.EN':0, GateALU:1, ALUK:'PASSA', SR1MUX:'IR[11:9]' },
         val: x => [`MDR <- ${dest(x)} = ${h(x.a.MDR)}`], say: 'The source register comes out of SR1 OUT. The ALU passes it straight through (PASSA), and it goes over the bus into MDR. For stores, IR[11:9] names SR, and it goes to the SR1 input.' },
   16: { label:'16', rtl:['M[MAR] <- MDR'], ph:['STORE RESULT'], sig:{ 'MIO.EN':1, 'R.W':'WR' }, val: x => [`M[${h(x.a.MAR)}] <- ${h(x.a.MDR)}`], say: 'Memory writes MDR into the location named by MAR. Nothing in the processor changes.' },
   0:  { label:'0', rtl:['[BEN]'], ph:['EXECUTE'], sig:{}, val: x => [`BEN = ${x.a.BEN}, ${x.a.BEN ? 'branch taken' : 'branch not taken'}`],
@@ -363,8 +428,8 @@ const ST = {
         val: x => [`R7 <- ${h(x.b.PC)}`, addrv(x, 'PC <-')], say: 'Two transfers in one cycle: the incremented PC goes over the bus into R7, and the adder output goes through PCMUX into the PC.' },
   20: { label:'20', rtl:['R7 <- PC', 'PC <- BaseR'], ph:['EXECUTE'], sig:{ GatePC:1, 'LD.REG':1, DRMUX:'R7', 'LD.PC':1, PCMUX:'ADDER', ADDR1MUX:'BaseR', ADDR2MUX:'ZERO', SR1MUX:'IR[8:6]' },
         val: x => [`R7 <- ${h(x.b.PC)}`, `PC <- ${h(x.i.adder)}`], say: 'Two transfers in one cycle: the incremented PC goes over the bus into R7, and BaseR goes through the adder with 0 added into the PC.' },
-  15: { label:'15†', rtl:['MAR <- ZEXT(IR[7:0])'], ph:['EVALUATE ADDRESS','FETCH OPERANDS'], sig:{ 'LD.MAR':1, GateMARMUX:1, MARMUX:'IR[7:0]' }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The trap vector is zero-extended and goes through MARMUX and over the bus into MAR. This address is an entry in the Trap Vector Table.' },
-  T28:{ label:'28†', rtl:['MDR <- M[MAR]', 'R7 <- PC'], ph:['FETCH OPERANDS'], sig:{ ...MEMRD, GatePC:1, 'LD.REG':1, DRMUX:'R7' }, val: x => [memv(x), `R7 <- ${h(x.b.PC)}`], say: 'Memory returns the service routine address. The bus is free, so the return address goes from the PC into R7 in the same cycle.' },
+  15: { label:'15†', rtl:['MAR <- ZEXT(IR[7:0])'], ph:['EXECUTE'], sig:{ 'LD.MAR':1, GateMARMUX:1, MARMUX:'IR[7:0]' }, val: x => [`MAR <- ${h(x.a.MAR)}`], say: 'The trap vector is zero-extended and goes through MARMUX and over the bus into MAR. This address is an entry in the Trap Vector Table.' },
+  T28:{ label:'28†', rtl:['MDR <- M[MAR]', 'R7 <- PC'], ph:['EXECUTE'], sig:{ ...MEMRD, GatePC:1, 'LD.REG':1, DRMUX:'R7' }, val: x => [memv(x), `R7 <- ${h(x.b.PC)}`], say: 'Memory returns the service routine address. The bus is free, so the return address goes from the PC into R7 in the same cycle.' },
   T30:{ label:'30†', rtl:['PC <- MDR'], ph:['EXECUTE'], sig:{ GateMDR:1, PCMUX:'BUS', 'LD.PC':1 }, val: x => [`PC <- ${h(x.a.PC)}`], say: 'MDR goes over the bus and through PCMUX into the PC. The next fetch starts in the service routine.' },
   8:  { label:'8', rtl:['MAR <- SP', '[PSR[15]]'], stop:1, ph:['EXECUTE'], sig:{}, val: () => ['See Figure C.7'], say: 'RTI uses the supervisor stack and PSR, which this datapath drawing leaves out, so the applet stops here without running this state.' },
   13: { label:'13', rtl:['illegal opcode'], stop:1, ph:['EXECUTE'], sig:{}, val: () => ['Illegal opcode exception'], say: 'Opcode 1101 is reserved. The machine would raise an exception, so the applet stops here.' },
@@ -580,7 +645,30 @@ const WIRES = {
 const NOARROW = new Set(['pc_h','pc_out','pc_up2','marmux_up2','adder_tr','ir_trunk','spine_h','s1','s2','s3','s4','sr1_tr','ir_h2','mdr_up2','alu_out2','pc_up','marmux_up','mdr_up','alu_out']);
 const ptsToD = p => 'M' + p.map(q => q.join(' ')).join('L');
 const NS = 'http://www.w3.org/2000/svg';
-const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+let curPart = null;            // while drawing the datapath: which part the new shapes and labels belong to
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (curPart) e.setAttribute('data-part', curPart); if (parent) parent.appendChild(e); return e; };
+const partOf = id => ({ N:'NZP', Z:'NZP', P:'NZP' })[id] || id;
+const onPart = id => { curPart = id; };
+const STUB_PART = { 'LD.PC':'PC', GatePC:'GatePC', GateMARMUX:'GateMARMUX', MARMUX:'MARMUX', PCMUX:'PCMUX', ADDR2MUX:'ADDR2MUX', ADDR1MUX:'ADDR1MUX',
+  'LD.MAR':'MAR', 'LD.MDR':'MDR', 'LD.IR':'IR', 'LD.CC':'NZP', GateMDR:'GateMDR', GateALU:'GateALU', ALUK:'ALU', 'LD.REG':'REG', MEM:'MEM', DR:'REG', SR2:'REG', SR1:'REG' };
+/* Which parts each wire connects. Used by zoom (to find a part's neighbors). */
+const WIRE_PARTS = {
+  pc_out:['PC'], pc_up:['PC', 'GatePC'], pc_up2:['GatePC', 'BUS'], pc_h:['PC'], inc_in:['PC', 'INC'], pc_addr1:['PC', 'ADDR1MUX'],
+  inc_mux:['INC', 'PCMUX'], mux_pc:['PCMUX', 'PC'], bus_pcmux:['BUS', 'PCMUX'],
+  adder_tr:['ADDER'], adder_pcmux:['ADDER', 'PCMUX'], adder_mar:['ADDER', 'MARMUX'],
+  marmux_up:['MARMUX', 'GateMARMUX'], marmux_up2:['GateMARMUX', 'BUS'], zext_mar:['ZEXT', 'MARMUX'],
+  ir_trunk:['IR'], spine_h:['IR'], s1:['IR'], s2:['IR'], s3:['IR'], s4:['IR', 'ZEXT'],
+  tap6:['IR', 'SEXT6'], tap9:['IR', 'SEXT9'], tap11:['IR', 'SEXT11'],
+  sext6:['SEXT6', 'ADDR2MUX'], sext9:['SEXT9', 'ADDR2MUX'], sext11:['SEXT11', 'ADDR2MUX'], zero:['ADDR2MUX'],
+  addr2_out:['ADDR2MUX', 'ADDER'], addr1_out:['ADDR1MUX', 'ADDER'],
+  sr1_tr:['REG'], sr1_alu:['REG', 'ALU'], sr1_addr1:['REG', 'ADDR1MUX'], sr2:['REG', 'SR2MUX'],
+  ir_imm:['IR', 'SEXT5'], imm_out:['SEXT5', 'SR2MUX'], ir_h2:['IR'], ir_h3:['IR', 'CONTROL'], ir5:['IR', 'SR2MUX'],
+  sr2mux_out:['SR2MUX', 'ALU'], alu_out:['ALU', 'GateALU'], alu_out2:['GateALU', 'BUS'], reg_in:['BUS', 'REG'],
+  bus_mar:['BUS', 'MAR'], bus_ir:['BUS', 'IR'], bus_logic:['BUS', 'LOGIC'], logic_nzp:['LOGIC', 'NZP'],
+  nzp_n:['NZP', 'CONTROL'], nzp_z:['NZP', 'CONTROL'], nzp_p:['NZP', 'CONTROL'],
+  bus_mdr:['BUS', 'MDR'], mdr_up:['MDR', 'GateMDR'], mdr_up2:['GateMDR', 'BUS'],
+  mdr_mem:['MDR', 'MEM'], mem_mdr:['MEM', 'MDR'], mar_mem:['MAR', 'MEM'],
+};
 const txt = (s, x, y, cls, parent, extra) => { const e = el('text', { x, y, class:cls, ...(extra || {}) }, parent); e.textContent = s; return e; };
 const dp = document.getElementById('dp');
 const refs = {};
@@ -595,18 +683,22 @@ function buildDatapath() {
   for (const c in COLORS) { const m = el('marker', { id:'a-' + c, viewBox:'0 0 10 10', refX:7, refY:5, markerWidth:9, markerHeight:9, orient:'auto', markerUnits:'userSpaceOnUse' }, defs); el('path', { d:'M0 0L10 5L0 10z', fill:COLORS[c] }, m); }
   const gMem = el('g', {}, dp);
   const base = el('g', {}, dp);
-  for (const id in WIRES) el('path', { d:ptsToD(WIRES[id]), class:'w0', ...(NOARROW.has(id) ? {} : { 'marker-end':'url(#a0)' }) }, base);
+  for (const id in WIRES) el('path', { d:ptsToD(WIRES[id]), class:'w0', 'data-wire':id, ...(NOARROW.has(id) ? {} : { 'marker-end':'url(#a0)' }) }, base);
   // the bus
+  onPart('BUS');
   refs.bus = el('path', { d:`M34 30L${BUS_X} 30L${BUS_X} 718L34 718`, fill:'none', stroke:'#1a1a1f', 'stroke-width':9, 'stroke-linejoin':'round' }, base);
   refs.busA = el('path', { d:'M12 30L36 17L36 43z M12 718L36 705L36 731z', fill:'#1a1a1f' }, base);
   txt('PROCESSOR BUS', 44, 16, 'sl', base, { style:'font-weight:700' });
+  onPart(null);
   refs.lit = el('g', {}, dp);
 
   const box = (id, x, y, w, ht, label, opts = {}) => {
+    onPart(partOf(id));
     const r = el('rect', { x, y, width:w, height:ht, class:'comp', rx:2 }, dp); refs['c_' + id] = r;
     if (label) txt(label, opts.lx ?? x + w / 2, opts.ly ?? y + ht / 2 + 5, 'ct', dp);
   };
   const poly = (id, pts, label, lx, ly) => {
+    onPart(id);
     refs['c_' + id] = el('polygon', { points:pts.map(p => p.join(',')).join(' '), class:'comp' }, dp);
     txt(label, lx, ly, 'ct', dp, { style:'font-size:13px' });
   };
@@ -625,8 +717,8 @@ function buildDatapath() {
   box('ZEXT', 30, 240, 70, 24, 'ZEXT');
   box('SEXT11', 115, 432, 70, 22, 'SEXT'); box('SEXT9', 115, 477, 70, 22, 'SEXT'); box('SEXT6', 115, 521, 70, 22, 'SEXT');
   box('SEXT5', 370, 432, 70, 22, 'SEXT');
-  txt('[10:0]', 72, 438, 'sl', dp); txt('[8:0]', 72, 483, 'sl', dp); txt('[5:0]', 72, 527, 'sl', dp); txt('[7:0]', 72, 300, 'sl', dp);
-  txt('[4:0]', 326, 437, 'sl', dp); txt('[5]', 356, 474, 'sl', dp); txt('0', 316, 426, 'sl', dp);
+  onPart('SEXT11'); txt('[10:0]', 72, 438, 'sl', dp); onPart('SEXT9'); txt('[8:0]', 72, 483, 'sl', dp); onPart('SEXT6'); txt('[5:0]', 72, 527, 'sl', dp); onPart('ZEXT'); txt('[7:0]', 72, 300, 'sl', dp);
+  onPart('SEXT5'); txt('[4:0]', 326, 437, 'sl', dp); onPart('SR2MUX'); txt('[5]', 356, 474, 'sl', dp, { 'data-noframe':1 }); onPart('ADDR2MUX'); txt('0', 316, 426, 'sl', dp);
   box('IR', 160, 614, 136, 22, ''); refs.vIR = txt('', 228, 630, 'cv', dp); txt('IR', 146, 630, 'ct', dp);
   box('MAR', 301, 764, 108, 22, ''); refs.vMAR = txt('', 355, 780, 'cv', dp); txt('MAR', 280, 780, 'ct', dp);
   box('MDR', 117, 771, 76, 22, ''); refs.vMDR = txt('', 155, 787, 'cv', dp); txt('MDR', 104, 768, 'ct', dp);
@@ -648,10 +740,11 @@ function buildDatapath() {
   txt('SR1 OUT', 872, 250, 'sl', dp, { 'text-anchor':'middle', style:'font-size:12px' });
 
   // Tri-state gates
-  const tri = (id, x, y, down) => { refs['c_' + id] = el('polygon', { points:down ? `${x - 9},${y - 8} ${x + 9},${y - 8} ${x},${y + 8}` : `${x - 9},${y + 8} ${x + 9},${y + 8} ${x},${y - 8}`, class:'comp' }, dp); };
+  const tri = (id, x, y, down) => { onPart(id); refs['c_' + id] = el('polygon', { points:down ? `${x - 9},${y - 8} ${x + 9},${y - 8} ${x},${y + 8}` : `${x - 9},${y + 8} ${x + 9},${y + 8} ${x},${y - 8}`, class:'comp' }, dp); };
   tri('GatePC', 494, 58); tri('GateMARMUX', 218, 58); tri('GateMDR', 170, 742); tri('GateALU', 820, 689, true);
 
   // CONTROL, drawn as a black box
+  onPart('CONTROL');
   refs.c_CONTROL = el('rect', { x:370, y:526, width:246, height:44, class:'blackbox', rx:4, tabindex:0, role:'button', 'aria-label':'Control unit. Open the state machine and control signals.' }, dp);
   txt('CONTROL', 493, 544, 'bbt', dp, { style:'font-size:14px' });
   refs.vCTL = txt('', 493, 562, 'bbt', dp, { style:'font-size:13px;font-family:var(--mono)' });
@@ -668,12 +761,14 @@ function buildDatapath() {
     txt(name, x + 65, 880, 'sl', gMem, { 'text-anchor':'middle', style:'font-weight:700' });
     [a, b].forEach((t, k) => { el('rect', { x:x + 35, y:797 + k * 30, width:60, height:22, fill:'#fff', stroke:'#b4b4bc' }, gMem); txt(t, x + 65, 813 + k * 30, 'sl', gMem, { 'text-anchor':'middle', style:'font-size:11px' }); });
   };
+  onPart('IO');
   io(650, 'INPUT', 'KBDR', 'KBSR'); io(830, 'OUTPUT', 'DDR', 'DSR');
   txt('Memory-mapped: reached through MAR and MDR (wires not shown)', 805, 780, 'sl', gMem, { 'text-anchor':'middle' });
 
   // Control stubs: [signal, path, label x, y, anchor]
   refs.stubs = {};
   const S = (key, d, x, y, anchor, label) => {
+    onPart(STUB_PART[key]);
     refs.stubs[key] = { p:el('path', { d, class:'stub' }, dp), t:txt(label ?? key, x, y, 'sl', dp, { 'text-anchor':anchor }), label:label ?? key };
   };
   S('LD.PC', 'M416 120L441 120', 413, 124, 'end');
@@ -696,8 +791,9 @@ function buildDatapath() {
   S('SR2', 'M736 240L760 240', 732, 244, 'end');
   S('SR1', 'M930 240L903 240', 909, 232, 'start');
 
+  onPart(null);
   refs.tags = el('g', { class:'tag' }, dp);
-  refs.hover = el('g', {}, dp);
+  refs.hover = el('g', { class:'hovg' }, dp);
 }
 
 /* ===== Which wires light up. Derived only from the control signals. ===== */
@@ -739,6 +835,7 @@ function lights(st) {
     L.regR.add(i.sr1idx); tag(872, 330, i.sr1, 'data'); tag(820, 640, i.alu, 'data');
     const srHi = s.SR1MUX === 'IR[11:9]' ? 11 : 8;
     L.stubs.set('SR1', { c:'sr', t:`SR1=${bin(i.sr1idx, 3)} (R${i.sr1idx})` }); bits(srHi, srHi - 2);
+    L.stubs.set('ALUK', { c:'ctl', t:`ALUK=${s.ALUK}` });
     if (s.ALUK === 'ADD' || s.ALUK === 'AND') {
       w('sr2mux_out', 'data'); comp('SR2MUX'); tag(770, 516, i.op2, 'data');
       field('mode', 'flag', 5, 5);
@@ -838,15 +935,19 @@ const PRESETS = [
   ['Control', [['BRp #4', 'BRp #4 (taken)'], ['BRn #4', 'BRn #4 (not taken)'], ['JMP R4', 'JMP R4'], ['RET', 'RET'], ['JSR #10', 'JSR #10'], ['JSRR R4', 'JSRR R4'], ['TRAP x25', 'TRAP x25 (HALT)'], ['RTI', 'RTI']]],
 ];
 const $ = id => document.getElementById(id);
-let init = initMachine(), word = assemble('ADD R3, R1, R2'), trace, idx = -1, timer = null, acvOn = false, extraAddrs = new Set();
+let init = initMachine(), word = assemble('ADD R3, R1, R2'), trace, idx = -1, sub = 0, extraAddrs = new Set();
+const acvOn = false;             // ACV states stay hidden in this version
+let used = { parts:new Set(), wires:new Set() };
 let lit = null, instrBad = false, errTimer = null, notice = '', traceAddrs = new Set();
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function rebuild(keep) {
   trace = buildTrace(init, word, acvOn);
   traceAddrs = new Set([trace.start.PC]);
+  used = usedParts(trace);
   trace.steps.forEach(s => { traceAddrs.add(s.a.PC); if (s.sig['MIO.EN']) traceAddrs.add(s.b.MAR); });
   idx = keep ? Math.min(idx, trace.steps.length - 1) : -1;
+  if (!keep) sub = 0;
   renderInstr(); render();
 }
 function renderInstr() {
@@ -915,8 +1016,26 @@ function dpIntoView() {
   if (target > scrollY) scrollTo({ top:target, behavior:reduced() ? 'auto' : 'smooth' });
 }
 function drawLit(g, id, c) {
-  el('path', { d:ptsToD(WIRES[id]), class:'wlit', stroke:COLORS[c], ...(NOARROW.has(id) ? {} : { 'marker-end':`url(#a-${c})` }) }, g);
-  el('path', { d:ptsToD(WIRES[id]), class:`wflow k-${c}` }, g);
+  el('path', { d:ptsToD(WIRES[id]), class:'wlit', stroke:COLORS[c], 'data-wire':id, ...(NOARROW.has(id) ? {} : { 'marker-end':`url(#a-${c})` }) }, g);
+  el('path', { d:ptsToD(WIRES[id]), class:`wflow k-${c}`, 'data-wire':id }, g);
+  chevrons(g, id, c);
+}
+/* Small arrowheads along a lit wire (every CHEV_GAP units), so the direction of flow shows
+   even without the moving dots. They sit on the wire, in its color, with a thin white edge. */
+const CHEV_GAP = 70;
+function chevrons(g, id, c) {
+  const P = WIRES[id], segs = [];
+  let len = 0;
+  for (let k = 1; k < P.length; k++) { const l = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); segs.push([P[k - 1], P[k], len, l]); len += l; }
+  const endGap = NOARROW.has(id) ? 10 : 24;          // leave room for the arrowhead at the end
+  const marks = [];
+  if (len >= 34) { for (let d = Math.min(CHEV_GAP / 2, len / 2); d <= len - endGap; d += CHEV_GAP) marks.push(d); }
+  marks.forEach(d => {
+    const [a, b, s0, l] = segs.find(([, , s0, l]) => d <= s0 + l + 1e-6);
+    const t = (d - s0) / l, x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+    el('path', { d:'M-6 -7L6 0L-6 7L-3 0z', class:'wchev', fill:COLORS[c], 'data-wire':id, transform:`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)})` }, g);
+  });
 }
 
 function current() { return idx < 0 ? null : trace.steps[idx]; }
@@ -946,24 +1065,27 @@ function render() {
     if (L.regW !== null) { const r = refs.rr[L.regW]; r.style.fill = '#ffd84d'; r.style.stroke = '#8a6d00'; r.style.strokeWidth = 2; refs.rv[L.regW].style.fontWeight = 700; }
     L.bits.forEach(([hi, lo]) => { for (let b = lo; b <= hi; b++) document.querySelectorAll(`[data-b="${b}"]`).forEach(c => c.classList.add('used')); });
     L.stubs.forEach((v, k) => { const s = refs.stubs[k]; s.t.textContent = v.t; s.t.style.fill = COLORS[v.c]; s.t.style.fontWeight = 700; s.p.style.stroke = COLORS[v.c]; s.p.style.strokeWidth = 2.6; });
-    L.tags.forEach(t => {
-      const w = t.t.length * 7.6 + 11, g = el('g', {}, refs.tags);
-      el('rect', { x:t.x - w / 2, y:t.y - 9, width:w, height:18, rx:4, fill:COLORS[t.c] }, g);
-      txt(t.t, t.x, t.y + 4.5, '', g);
-    });
+    drawTags(L.tags);
     if (st.sig['MIO.EN']) refs.vMEM.textContent = `M[${h(st.b.MAR)}] = ${h(st.a.mem.get(st.b.MAR) ?? 0)}`;
     if (det) showSignalsOnDiagram(st);
   }
-  renderPanel(st, m); renderPhases(st); renderTimeline(); renderRegs(st, m); renderMem(st, m); renderSignals(st); renderFsm();
-  syncButtons();
+  renderPanel(st, m); renderTimeline(); renderRegs(st, m); renderMem(st, m); renderSignals(st); renderFsm();
+  applyDim();
+  renderStop();
+}
+function drawTags(tags) {
+  refs.tags.innerHTML = '';
+  tags.forEach(t => {
+    const w = t.t.length * 7.6 + 11, g = el('g', {}, refs.tags);
+    el('rect', { x:t.x - w / 2, y:t.y - 9, width:w, height:18, rx:4, fill:COLORS[t.c] }, g);
+    txt(t.t, t.x, t.y + 4.5, '', g);
+  });
 }
 function syncButtons() {
-  const end = idx >= trace.steps.length - 1;
+  const end = atEnd();
   if ((end || instrBad) && document.activeElement === $('step')) $('step').blur();
   $('step').disabled = end || instrBad;
   $('back').disabled = idx < 0;
-  $('play').disabled = instrBad;
-  $('play').textContent = timer ? 'Pause' : end ? 'Play again' : 'Play';
 }
 function showSignalsOnDiagram(st) {
   const s = st.sig;
@@ -1000,26 +1122,25 @@ function renderPanel(st) {
   const ch = changes(st);
   $('chg').innerHTML = ch.length ? ch.map(c => `<div class="chg">${c[0]}: ${c[1]} <span class="arrow">&rarr;</span> <b>${c[2]}</b></div>`).join('') : '<div class="chg none">No register changed.</div>';
 }
-const PHASES = ['FETCH', 'DECODE', 'EVALUATE ADDRESS', 'FETCH OPERANDS', 'EXECUTE', 'STORE RESULT'];
-function renderPhases(st) {
-  const used = new Set(trace.steps.flatMap(x => x.def.ph)), box = $('phases');
-  box.innerHTML = PHASES.map(p => `<span class="ph${st && st.def.ph.includes(p) ? ' on' : ''}${used.has(p) ? '' : ' unused'}">${p}</span>`).join('');
-}
 let tlTrace = null;
+/* The path strip: only this instruction's states, in the order they run, with their phases. */
 function renderTimeline() {
   const t = $('timeline');
   if (tlTrace !== trace) {
     tlTrace = trace;
-    t.innerHTML = '<span class="lbl">States:</span>';
+    t.innerHTML = '';
     trace.steps.forEach((s, k) => {
-      const b = document.createElement('button'); b.textContent = s.def.label; b.setAttribute('aria-label', `Go to state ${s.def.label}`);
-      b.onclick = () => { const first = idx < 0; stop(); notice = ''; idx = k; render(); if (first) dpIntoView(); };
+      if (k) t.insertAdjacentHTML('beforeend', '<span class="parr" aria-hidden="true">&rarr;</span>');
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pbox';
+      b.innerHTML = `<span class="pn">${s.def.label}</span><span class="pph">${s.def.ph.map(p => `<span>${p}</span>`).join('')}</span><span class="pdots" aria-hidden="true"></span>`;
+      b.setAttribute('aria-label', `Go to state ${s.def.label}`);
+      b.onclick = () => { const first = idx < 0; notice = ''; idx = k; sub = 0; render(); if (first) dpIntoView(); };
       t.appendChild(b);
     });
-    if (!trace.steps[trace.steps.length - 1].def.stop) { const e = document.createElement('span'); e.className = 'lbl'; e.textContent = '→ 18'; e.style.marginLeft = '4px'; t.appendChild(e); }
+    if (!trace.steps[trace.steps.length - 1].def.stop) t.insertAdjacentHTML('beforeend', '<span class="parr" aria-hidden="true">&rarr;</span><span class="pend">back to<br><b>18</b></span>');
   }
-  t.querySelectorAll('.tick, button').forEach((b, k) => {
-    b.className = 'tick' + (k === idx ? ' now' : k < idx ? ' past' : '');
+  t.querySelectorAll('.pbox').forEach((b, k) => {
+    b.classList.toggle('now', k === idx); b.classList.toggle('past', k < idx);
     if (k === idx) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
   });
 }
@@ -1049,7 +1170,7 @@ function parseVal(s, hexOnly) {
   return null;
 }
 const BADVAL = 'Use hex like x1234 or decimal like #5.';
-function restarted(what) { notice = `You changed ${what}, so the instruction restarted.`; stop(); rebuild(); }
+function restarted(what) { notice = `You changed ${what}, so the instruction restarted.`; rebuild(); }
 function editReg(n, i) {
   const v = parseVal(i.value);
   $('regmsg').textContent = v === null ? BADVAL : '';
@@ -1175,17 +1296,494 @@ function renderFsm() {
       path.forEach(([p, q]) => { const e = fsmRefs.edges[p + '-' + q]; if (e) { e.setAttribute('class', 'fe past'); e.setAttribute('marker-end', 'url(#fb)'); } });
     }
   });
+  const t = fsmFrame();
+  fsmSetVB(t);
+  const zoomable = !sameVB(fsmFrameFor(false), FSM_VB);
+  $('fsmWhole').hidden = !zoomable;
+  $('fsmWhole').textContent = fsmWhole ? 'Zoom to this state' : 'Whole FSM';
+  $('fsmWhole').setAttribute('aria-pressed', String(fsmWhole));
+  if (sameVB(t, FSM_VB)) fsmCenter(fsmRefs.nodes[seen.length ? seen[seen.length - 1] : 18]);
+}
+/* Zoom the FSM map to the current state, the state before it, and the state after it. */
+const FSM_VB = [0, 0, 1100, 532];
+let fsmWhole = false, fsmVB = FSM_VB.slice(), fsmAnim = 0;
+const fsmFrame = () => fsmFrameFor(fsmWhole);
+function fsmFrameFor(whole) {
+  const st = current();
+  if (whole || !st) return FSM_VB.slice();
+  const prev = idx > 0 ? trace.steps[idx - 1].id : null, next = st.next !== null ? st.next : st.def.stop ? null : 18;
+  // the state with both neighbors; if that is too big, with one neighbor; else alone
+  for (const ids of [[st.id, prev, next], [st.id, next], [st.id, prev], [st.id]]) {
+    const f = fsmBoxFrame(ids);
+    if (f) return f;
+  }
+  return FSM_VB.slice();
+}
+function fsmBoxFrame(ids) {
+  let b = null;
+  ids.forEach(id => {
+    const n = id === null ? null : fsmRefs.nodes[id];
+    if (!n) return;
+    const x = +n.getAttribute('x'), y = +n.getAttribute('y'), w = +n.getAttribute('width'), hh = +n.getAttribute('height');
+    b = b ? [Math.min(b[0], x), Math.min(b[1], y - 14), Math.max(b[2], x + w), Math.max(b[3], y + hh)] : [x, y - 14, x + w, y + hh];
+  });
+  if (!b) return null;
+  const W = FSM_VB[2], H = FSM_VB[3], A = W / H;
+  let x = b[0] - 40, y = b[1] - 26, w = b[2] - b[0] + 80, hh = b[3] - b[1] + 52;
+  if (w < 440) { x -= (440 - w) / 2; w = 440; }
+  if (w / hh < A) { const nw = hh * A; x -= (nw - w) / 2; w = nw; } else { const nh = w / A; y -= (nh - hh) / 2; hh = nh; }
+  if (w >= .8 * W) return null;
+  x = Math.max(0, Math.min(W - w, x)); y = Math.max(0, Math.min(H - hh, y));
+  return [x, y, w, hh];
+}
+function fsmSetVB(t) {
+  cancelAnimationFrame(fsmAnim);
+  const g = $('fsm'), from = fsmVB.slice(), t0 = performance.now(), dur = reduced() || sameVB(from, t) || !g.getBoundingClientRect().width ? 0 : 450;
+  const stepA = now => {
+    const k = dur ? Math.min(1, (now - t0) / dur) : 1, e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    fsmVB = from.map((v, j) => v + (t[j] - v) * e);
+    g.setAttribute('viewBox', fsmVB.map(v => v.toFixed(1)).join(' '));
+    if (k < 1) fsmAnim = requestAnimationFrame(stepA);
+  };
+  if (!dur) stepA(t0); else fsmAnim = requestAnimationFrame(stepA);
+}
+/* If the map is wider (or taller) than its panel, scroll only the panel so the current state is in the middle. */
+function fsmCenter(node) {
+  const sc = $('fsmscroll');
+  if (!node || (sc.scrollWidth <= sc.clientWidth + 1 && sc.scrollHeight <= sc.clientHeight + 1)) return;
+  const r = node.getBoundingClientRect(), S = sc.getBoundingClientRect();
+  sc.scrollTo({ left:sc.scrollLeft + r.left - S.left + r.width / 2 - sc.clientWidth / 2,
+    top:sc.scrollTop + r.top - S.top + r.height / 2 - sc.clientHeight / 2, behavior:reduced() ? 'auto' : 'smooth' });
+}
+/* FSM beside the datapath: move the FSM card (and the signal table) into the right column. */
+function applySide() {
+  const side = $('optSide').checked && $('optDetail').checked, col = $('sidecol');
+  document.body.classList.toggle('side', side);
+  if (side) {
+    col.insertBefore($('fsmcard'), col.querySelector('.statecard'));
+    col.insertBefore($('sigcard'), $('regs').closest('.card'));
+  } else $('detgrid').append($('fsmcard'), $('sigcard'));
+  $('fsmnotes').open = !side;
+  $('optDetail').parentElement.querySelector('.note').textContent = side ? '(beside the datapath)' : '(below the datapath)';
+  $('jump').hidden = !$('optDetail').checked || side;
+}
+
+/* ===== Greying out parts. The used set comes from lights(), the same data that highlights each cycle. ===== */
+function usedParts(tr, from) {
+  const parts = new Set(), wires = new Set();
+  tr.steps.slice(from || 0).forEach(st => {
+    const L = lights(st);
+    L.comps.forEach(c => parts.add(partOf(c)));
+    L.loaded.forEach(c => parts.add(partOf(c)));
+    L.wires.forEach((c, id) => wires.add(id));
+    if (L.busColor) parts.add('BUS');
+  });
+  return { parts, wires };
+}
+/* Parts and wires lit in the current cycle (from lights(), via render). These are never greyed. */
+function activeNow() {
+  const parts = new Set(), wires = new Set(), L = lit;
+  if (L) {
+    L.comps.forEach(c => parts.add(partOf(c)));
+    L.loaded.forEach(c => parts.add(partOf(c)));
+    L.wires.forEach((c, id) => wires.add(id));
+    L.stubs.forEach((v, k) => { if (STUB_PART[k]) parts.add(STUB_PART[k]); });
+    if (L.busColor) parts.add('BUS');
+  }
+  return { parts, wires };
+}
+/* Runs at the end of every render(), so every step, back, reset, and timeline click. */
+function applyDim() {
+  const on = $('optDim').checked, act = activeNow();
+  document.body.classList.toggle('dimming', on);
+  $('lgDim').hidden = !on;
+  const partOk = p => act.parts.has(p) || used.parts.has(p);
+  const wireOk = id => act.wires.has(id) || used.wires.has(id);
+  dp.querySelectorAll('[data-part]').forEach(e => e.classList.toggle('dimpart', on && !partOk(e.getAttribute('data-part'))));
+  dp.querySelectorAll('[data-wire]').forEach(e => e.classList.toggle('dimpart', on && !wireOk(e.getAttribute('data-wire'))));
+}
+
+/* ===== Click a part: info card ===== */
+const INFO = {
+  PC:{ n:'PC (program counter)', t:'Holds the address of the next instruction to fetch. Fetch sends PC to MAR, and in the same cycle PC goes up by 1.' },
+  INC:{ n:'+1 box (incrementer)', t:'Adds 1 to the PC. Each LC-3 memory address holds one 16-bit word, so the next instruction is at PC + 1.' },
+  PCMUX:{ n:'PCMUX', t:'A multiplexer (a switch) that chooses the new value for PC: PC + 1 (the usual case), the address adder (branches and jumps), or the bus (TRAP).' },
+  MARMUX:{ n:'MARMUX', t:'A multiplexer that chooses which address goes toward the bus: the address adder output, or the zero-extended trap vector (for TRAP).' },
+  GatePC:{ n:'GatePC (tri-state gate)', t:'A switch between PC and the bus. When GatePC = 1, the PC value goes onto the bus. Only one gate is open in a cycle, so the bus carries one value at a time.' },
+  GateMARMUX:{ n:'GateMARMUX (tri-state gate)', t:'A switch between MARMUX and the bus. When GateMARMUX = 1, the address from MARMUX goes onto the bus.' },
+  GateALU:{ n:'GateALU (tri-state gate)', t:'A switch between the ALU output and the bus. When GateALU = 1, the ALU result goes onto the bus.' },
+  GateMDR:{ n:'GateMDR (tri-state gate)', t:'A switch between MDR and the bus. When GateMDR = 1, the value in MDR goes onto the bus.' },
+  BUS:{ n:'Processor bus', t:'A shared 16-bit path. In each cycle, one part puts a value on the bus (through its gate), and any part with its LD signal = 1 copies that value.' },
+  ADDER:{ n:'Address adder', t:'Adds a base (from ADDR1MUX) and an offset (from ADDR2MUX) to make an address, like PC + offset. It is a separate adder, not the ALU.' },
+  ADDR1MUX:{ n:'ADDR1MUX', t:'Chooses the base for the address adder: the PC, or a base register (BaseR) from the register file.' },
+  ADDR2MUX:{ n:'ADDR2MUX', t:'Chooses the offset for the address adder: 0, or one of the sign-extended offsets from IR (offset6, PCoffset9, or PCoffset11).' },
+  SEXT11:{ n:'SEXT (sign extension) for IR[10:0]', t:'Makes the 11-bit PCoffset11 into 16 bits by copying its leftmost bit. A negative offset stays negative. Only JSR uses it.' },
+  SEXT9:{ n:'SEXT (sign extension) for IR[8:0]', t:'Makes the 9-bit PCoffset9 into 16 bits by copying its leftmost bit. A negative offset stays negative.' },
+  SEXT6:{ n:'SEXT (sign extension) for IR[5:0]', t:'Makes the 6-bit offset6 into 16 bits by copying its leftmost bit. A negative offset stays negative.' },
+  SEXT5:{ n:'SEXT (sign extension) for IR[4:0]', t:'Makes the 5-bit imm5 into 16 bits by copying its leftmost bit, so #-3 stays -3. Used only when IR[5] = 1.' },
+  ZEXT:{ n:'ZEXT (zero extension)', t:'Puts eight 0s in front of trapvect8 (IR[7:0]). The result is an address from x0000 to x00FF, in the trap vector table.' },
+  IR:{ n:'IR (instruction register)', t:'Holds the instruction being run. The opcode bits go to CONTROL. The other bits go to the datapath: register numbers, offsets, and imm5.' },
+  MAR:{ n:'MAR (memory address register)', t:'Holds the address that memory will read or write.' },
+  MDR:{ n:'MDR (memory data register)', t:'Holds the value that memory just read, or the value that memory will write.' },
+  MEM:{ n:'Memory', t:'65,536 locations (x0000 to xFFFF), 16 bits each. A read copies M[MAR] into MDR. A write copies MDR into M[MAR].' },
+  REG:{ n:'Register file (R0 to R7)', t:'Eight 16-bit registers. In one cycle it can read two registers (SR1 OUT and SR2 OUT) and write one register (DR) with the value on the bus.' },
+  SR2MUX:{ n:'SR2MUX', t:'Chooses the ALU\'s second input (B). IR[5] = 0 picks SR2 from the register file. IR[5] = 1 picks the sign-extended imm5.' },
+  ALU:{ n:'ALU (arithmetic logic unit)', t:'Does ADD, AND, or NOT. It can also pass input A straight through (PASSA), which stores use. The ALUK signal chooses the operation.' },
+  LOGIC:{ n:'LOGIC (sets the condition codes)', t:'Looks at the value on the bus and decides if it is negative, zero, or positive. When LD.CC = 1, the answer goes into N, Z, P.' },
+  NZP:{ n:'N, Z, P (condition codes)', t:'Exactly one of them is 1. They remember if the last value put in a register was negative, zero, or positive. BR checks them (decode turns them into BEN).' },
+  CONTROL:{ n:'Control unit', t:'The finite state machine. Each cycle it reads IR (and N, Z, P) and sets every control signal, like LD.PC or GateMDR. Its states are shown below the datapath.' },
+  IO:{ n:'Input and output device registers', t:'Keyboard (KBDR, KBSR) and display (DDR, DSR). Programs reach them like memory, with an address, through MAR and MDR. No instruction in this applet uses them.' },
+};
+/* Which instructions use each part (computed from the same traces, so it cannot drift). */
+const USE_SAMPLES = [['ADD', 'register', 'ADD R3, R1, R2'], ['ADD', '#imm5', 'ADD R3, R1, #5'], ['AND', 'register', 'AND R3, R1, R2'], ['AND', '#imm5', 'AND R3, R1, #5'],
+  ['NOT', '', 'NOT R3, R1'], ['LEA', '', 'LEA R3, #2'], ['LD', '', 'LD R3, #2'], ['LDI', '', 'LDI R1, #1'], ['LDR', '', 'LDR R3, R0, #4'],
+  ['ST', '', 'ST R1, #5'], ['STI', '', 'STI R1, #1'], ['STR', '', 'STR R1, R4, #2'], ['BR', '', 'BRnzp #4'], ['JMP', '', 'JMP R4'],
+  ['JSR', '', 'JSR #10'], ['JSRR', '', 'JSRR R4'], ['TRAP', '', 'TRAP x25']];
+let useFetch = null, useExec = null;
+function buildUse() {
+  useFetch = new Set(); useExec = {};
+  const names = [...new Set(USE_SAMPLES.map(s => s[0]))];
+  USE_SAMPLES.forEach(([nm, variant, src]) => {
+    const tr = buildTrace(initMachine(), assemble(src), false);
+    const k = tr.steps.findIndex(s => s.id === 32) + 1;          // after decode
+    usedParts({ steps:tr.steps.slice(0, k) }).parts.forEach(p => useFetch.add(p));
+    usedParts(tr, k).parts.forEach(p => { (useExec[p] = useExec[p] || {}); (useExec[p][nm] = useExec[p][nm] || []).push(variant); });
+  });
+  useExec.__names = names;
+}
+function useText(p) {
+  if (!useFetch) buildUse();
+  const names = useExec.__names, ex = useExec[p] || {};
+  const all = names.length, list = names.filter(n => ex[n]).map(n => {
+    const vs = USE_SAMPLES.filter(s => s[0] === n).map(s => s[1]);
+    return ex[n].length < vs.length ? `${n} (${ex[n].join(', ')} only)` : n;
+  });
+  const listS = list.length === all ? 'every instruction' : list.join(', ');
+  if (useFetch.has(p) && list.length === all) return 'Every instruction uses this, in every cycle.';
+  if (useFetch.has(p)) return 'Every instruction uses this in fetch or decode.' + (list.length ? ` After decode, also used by: ${listS}.` : '');
+  return list.length ? `Used by: ${listS}.` : 'Not used by any instruction in this applet.';
+}
+let cardPart = null;
+function partEls(p) { return [...dp.querySelectorAll(`[data-part="${p}"]`)]; }
+function shapeEls(p) { return partEls(p).filter(e => e.classList.contains('comp') || e.classList.contains('blackbox')); }
+function showCard(p) {
+  if (!INFO[p]) return;
+  dp.querySelectorAll('.picked').forEach(e => e.classList.remove('picked'));
+  cardPart = p;
+  shapeEls(p).forEach(e => e.classList.add('picked'));
+  $('dpcardT').textContent = INFO[p].n;
+  $('dpcardP').textContent = document.body.classList.contains('side') ? INFO[p].t.replace('below the datapath', 'beside the datapath') : INFO[p].t;
+  $('dpcardU').textContent = useText(p);
+  $('dpcardZoom').hidden = p === 'BUS';
+  $('dpcard').hidden = false;
+  syncZoomBtns();
+  placeCard();
+}
+function hideCard() {
+  cardPart = null; $('dpcard').hidden = true;
+  dp.querySelectorAll('.picked').forEach(e => e.classList.remove('picked'));
+}
+function placeCard() {
+  if (!cardPart) return;
+  const card = $('dpcard'), wrap = $('dpwrap'), W = wrap.getBoundingClientRect();
+  const els = shapeEls(cardPart).length ? shapeEls(cardPart) : partEls(cardPart);
+  let r = null;
+  els.forEach(e => { const b = e.getBoundingClientRect(); r = r ? { left:Math.min(r.left, b.left), top:Math.min(r.top, b.top), right:Math.max(r.right, b.right), bottom:Math.max(r.bottom, b.bottom) } : { left:b.left, top:b.top, right:b.right, bottom:b.bottom }; });
+  if (!r) return;
+  const cw = card.offsetWidth, chh = card.offsetHeight, sl = wrap.scrollLeft, ww = wrap.clientWidth, wh = wrap.clientHeight;
+  let x = r.right - W.left + 10, y = r.top - W.top;                        // first choice: right of the part
+  if (x + cw > ww - 4) {
+    x = r.left - W.left - cw - 10;                                          // then: left of the part
+    if (x < 4) {                                                            // a wide part: center it below (or above)
+      x = Math.max(4, Math.min(ww - cw - 4, (r.left + r.right) / 2 - W.left - cw / 2));
+      y = r.bottom - W.top + 8;
+      if (y + chh > wh - 4) y = r.top - W.top - chh - 8;
+    }
+  }
+  y = Math.max(4, Math.min(y, wh - chh - 4));
+  card.style.left = (x + sl) + 'px'; card.style.top = y + 'px';
+}
+
+/* ===== Zoom by changing the SVG viewBox ===== */
+const FULL_VB = [0, 0, 1040, 895];
+let vb = FULL_VB.slice(), vbAnim = 0, vbTarget = FULL_VB.slice();
+const sameVB = (a, b) => a.every((v, k) => Math.abs(v - b[k]) < .5);
+const isFull = () => sameVB(vb, FULL_VB);
+function setVB(t, ms) {
+  cancelAnimationFrame(vbAnim);
+  vbTarget = t.slice(); syncFollowBtn();
+  const from = vb.slice(), t0 = performance.now(), dur = reduced() || sameVB(from, t) ? 0 : (ms || 320);
+  const stepA = now => {
+    const k = dur ? Math.min(1, (now - t0) / dur) : 1, e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    vb = from.map((v, j) => v + (t[j] - v) * e);
+    dp.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' '));
+    if (k < 1) vbAnim = requestAnimationFrame(stepA);
+    else { vb = t.slice(); dp.setAttribute('viewBox', vb.join(' ')); syncZoomBtns(); placeCard(); }
+  };
+  if (!dur) stepA(t0); else vbAnim = requestAnimationFrame(stepA);
+}
+function zoomTo(p) {
+  if (p === 'BUS') { setVB(FULL_VB); return; }
+  const near = new Set();
+  for (const id in WIRE_PARTS) if (WIRE_PARTS[id].includes(p)) WIRE_PARTS[id].forEach(q => { if (q !== 'BUS' && q !== p) near.add(q); });
+  const boxOf = els => {
+    let b = null;
+    els.forEach(e => { let r; try { r = e.getBBox(); } catch (_) { return; } if (!r.width && !r.height) return;
+      b = b ? [Math.min(b[0], r.x), Math.min(b[1], r.y), Math.max(b[2], r.x + r.width), Math.max(b[3], r.y + r.height)] : [r.x, r.y, r.x + r.width, r.y + r.height]; });
+    return b;
+  };
+  const mid = q => q && [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
+  let b = boxOf(partEls(p));                       // the clicked part, with its labels and signal lines
+  if (!b) return;
+  const c0 = mid(boxOf(shapeEls(p)) || b);
+  near.forEach(q => {                              // neighbors: just their shapes, and only the nearby ones
+    const nb = boxOf(shapeEls(q).length ? shapeEls(q) : partEls(q)), c = mid(nb);
+    if (nb && Math.hypot(c[0] - c0[0], c[1] - c0[1]) < 380) b = [Math.min(b[0], nb[0]), Math.min(b[1], nb[1]), Math.max(b[2], nb[2]), Math.max(b[3], nb[3])];
+  });
+  const pad = 28, A = FULL_VB[2] / FULL_VB[3];
+  let x = b[0] - pad, y = b[1] - pad, w = b[2] - b[0] + 2 * pad, hh = b[3] - b[1] + 2 * pad;
+  if (w < 320) { x -= (320 - w) / 2; w = 320; }
+  if (w / hh < A) { const nw = hh * A; x -= (nw - w) / 2; w = nw; } else { const nh = w / A; y -= (nh - hh) / 2; hh = nh; }
+  if (w >= FULL_VB[2] || hh >= FULL_VB[3]) { setVB(FULL_VB); return; }
+  x = Math.max(0, Math.min(FULL_VB[2] - w, x)); y = Math.max(0, Math.min(FULL_VB[3] - hh, y));
+  setVB([x, y, w, hh]);
+}
+function syncZoomBtns() {
+  const full = isFull();
+  $('unzoom').hidden = full || followOn();       // while following, the bar has its own button
+  $('dpcardAll').hidden = full;
+  syncFollowBtn();
+}
+
+/* ===== Follow the action: each step, the camera frames what is lit in that cycle ===== */
+const followOn = () => $('optFollow').checked;
+const BUS_Y = [30, 718];                         // the bus: top rail and bottom rail
+/* The box around this cycle's action: lit parts, lit wires, value tags, lit signal labels.
+   The bus is one long path, so it is left out; only the piece of it between the lit gates and loads counts.
+   With "only" (a set of parts), this is the box for one camera stop: only those parts' signal labels count,
+   and the bus value may sit farther along the bus. */
+function followBox(L, only) {
+  let b = null;
+  const addR = (x0, y0, x1, y1) => { b = b ? [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)] : [x0, y0, x1, y1]; };
+  const addEl = e => { let r; try { r = e.getBBox(); } catch (_) { return; } if (!r.width && !r.height) return; addR(r.x, r.y, r.x + r.width, r.y + r.height); };
+  const stubEls = new Set();
+  for (const k in refs.stubs) { stubEls.add(refs.stubs[k].p); stubEls.add(refs.stubs[k].t); }
+  const parts = new Set(), wires = [...L.wires.keys()];
+  L.comps.forEach(c => parts.add(partOf(c))); L.loaded.forEach(c => parts.add(partOf(c)));
+  parts.delete('BUS'); parts.delete('CONTROL');  // CONTROL is on every cycle: frame it only when it is the action
+  const touches = p => wires.some(id => (WIRE_PARTS[id] || []).includes(p));
+  if (!wires.length || touches('CONTROL')) parts.add('CONTROL');
+  if (touches('IR')) parts.add('IR');            // IR fields start at IR
+  parts.forEach(p => partEls(p).forEach(e => { if (!stubEls.has(e) && !(only && e.hasAttribute('data-noframe'))) addEl(e); }));
+  wires.forEach(id => WIRES[id].forEach(([x, y]) => addR(x - 5, y - 5, x + 5, y + 5)));
+  const rails = {}, reach = 80;
+  wires.forEach(id => { if ((WIRE_PARTS[id] || []).includes('BUS')) WIRES[id].forEach(([x, y]) => { if (BUS_Y.includes(y)) (rails[y] = rails[y] || []).push(x); }); });
+  for (const y in rails) addR(Math.min(...rails[y]), +y - 8, Math.max(...rails[y]), +y + 8);
+  L.tags.forEach(t => {
+    const w = t.t.length * 7.6 + 11;
+    if (BUS_Y.includes(t.y) && /ADDRESS|DATA/.test(t.t)) {   // the bus value: only if it sits on the framed piece of bus
+      const xs = rails[t.y];
+      if (!xs || t.x - w / 2 < Math.min(...xs) - reach || t.x + w / 2 > Math.max(...xs) + reach) return;
+    }
+    addR(t.x - w / 2, t.y - 9, t.x + w / 2, t.y + 9);
+  });
+  for (const k in refs.stubs) {
+    const s = refs.stubs[k];
+    if ((L.stubs.has(k) || s.p.classList.contains('on')) && (!only || only.has(STUB_PART[k]))) { addEl(s.p); addEl(s.t); }
+  }
+  return b;
+}
+/* Padding of 12% on each side, at least 35% of the full width (or minW), and the same shape as the full drawing. */
+function frameOf(b, minW = .35) {
+  if (!b) return FULL_VB.slice();
+  const W = FULL_VB[2], H = FULL_VB[3], A = W / H;
+  let w = b[2] - b[0], hh = b[3] - b[1], x = b[0] - .12 * w, y = b[1] - .12 * hh;
+  w *= 1.24; hh *= 1.24;
+  if (w < minW * W) { x -= (minW * W - w) / 2; w = minW * W; }
+  if (w / hh < A) { const nw = hh * A; x -= (nw - w) / 2; w = nw; } else { const nh = w / A; y -= (nh - hh) / 2; hh = nh; }
+  if (w >= .9 * W) return FULL_VB.slice();       // almost everything: just show it all
+  x = Math.max(0, Math.min(W - w, x)); y = Math.max(0, Math.min(H - hh, y));
+  return [x, y, w, hh];
+}
+
+/* ===== Camera stops. A clock tick whose action spans the drawing is shown as a few stops,
+   one Step press each. The tick itself (lit wires, values, state) does not change between stops;
+   each stop only frames one piece of it and draws that piece's wires thicker. =====
+   The pieces come from the control signals, in the order the value flows:
+   what feeds the bus, the gate onto the bus, then each register that loads from the bus.
+   Transfers that do not use the bus (PC + 1, memory, the condition codes) are separate flows,
+   shown as "Meanwhile, in the same clock tick". Neighboring pieces of one flow share a stop when they fit together. */
+const STOP_MAX = .72;                            // a shared stop must fit in a frame at most this part of the full width
+const STOP_MIN = .45;                            // and each stop frame is at least this wide, so some context stays in view
+const SIGN = { N:'negative', Z:'zero', P:'positive' };
+function flowsOf(st) {
+  const s = st.sig, i = st.i, S = (w, p, cap, o = {}) => ({ w, p, cap, ...o });
+  const solo = { solo:true };
+  const adder = () => [].concat(
+    s.ADDR1MUX === 'PC'
+      ? S(['pc_out', 'pc_h', 'pc_addr1'], ['PC', 'ADDR1MUX'], `ADDR1MUX picks the PC: ${h(i.addr1)}.`)
+      : [S(['sr1_tr'], ['REG'], `The register file reads BaseR = R${i.sr1idx} = ${h(i.sr1)}. It comes out on SR1 OUT.`, solo),
+         S(['sr1_addr1'], ['ADDR1MUX'], `ADDR1MUX picks BaseR (${h(i.sr1)}).`, { fw:['sr1_addr1'] })],
+    s.ADDR2MUX === 'ZERO'
+      ? S(['zero'], ['ADDR2MUX'], 'ADDR2MUX picks 0.')
+      : S(IR_FIELD_PATH[{ offset6:'off6', PCoffset9:'off9', PCoffset11:'off11' }[s.ADDR2MUX]], ['IR', { offset6:'SEXT6', PCoffset9:'SEXT9', PCoffset11:'SEXT11' }[s.ADDR2MUX], 'ADDR2MUX'],
+          `The offset comes from IR. SEXT makes it 16 bits: ${h(i.addr2)}. ADDR2MUX picks it.`),
+    S(['adder_tr', 'addr1_out', 'addr2_out'], ['ADDER', 'ADDR1MUX', 'ADDR2MUX'], `The adder adds them: ${h(i.addr1)} + ${h(i.addr2)} = ${h(i.adder)}.`),
+  );
+  const mem = [], bus = [], pc = [], cc = [];
+  if (s['MIO.EN']) mem.push(s['R.W'] === 'RD'
+    ? S(['mar_mem', 'mem_mdr'], ['MAR', 'MEM', 'MDR'], `Memory reads the address in MAR (${h(st.b.MAR)}). MDR gets ${h(i.memData)}.`)
+    : S(['mar_mem', 'mdr_mem'], ['MAR', 'MDR', 'MEM'], `Memory writes MDR (${h(st.b.MDR)}) to the address in MAR (${h(st.b.MAR)}).`));
+  if (s.GatePC || s.GateMDR || s.GateALU || s.GateMARMUX) {
+    if (s.GatePC) bus.push(S(['pc_out', 'pc_up', 'pc_up2'], ['PC', 'GatePC'], `The PC value (${h(i.bus)}) goes onto the bus through GatePC.`));
+    if (s.GateMDR) bus.push(S(['mdr_up', 'mdr_up2'], ['MDR', 'GateMDR'], `MDR (${h(i.bus)}) goes onto the bus through GateMDR.`));
+    if (s.GateMARMUX) {
+      if (s.MARMUX === 'ADDER') bus.push(...adder(), S(['adder_mar', 'marmux_up', 'marmux_up2'], ['MARMUX', 'GateMARMUX'], 'MARMUX picks the adder output. It goes onto the bus through GateMARMUX.'));
+      else bus.push(S(IR_FIELD_PATH.trap, ['IR', 'ZEXT'], `ZEXT puts eight 0s in front of IR[7:0]: ${h(i.zext)}.`),
+                    S(['marmux_up', 'marmux_up2'], ['MARMUX', 'GateMARMUX'], 'MARMUX picks it. It goes onto the bus through GateMARMUX.'));
+    }
+    if (s.GateALU) {
+      // One stop per piece, in the order the value flows: read registers, pick B and compute, gate onto the bus.
+      const two = s.ALUK === 'ADD' || s.ALUK === 'AND', imm = two && ((st.ir >> 5) & 1), A = `R${i.sr1idx} = ${h(i.sr1)}`;
+      if (two && !imm) bus.push(S(['sr1_tr', 'sr2'], ['REG'], `The register file reads ${A} and R${i.sr2idx} = ${h(i.sr2)}. They come out on SR1 OUT and SR2 OUT.`, solo));
+      else bus.push(S(['sr1_tr'], ['REG'], `The register file reads ${A}. It comes out on SR1 OUT.`, solo));
+      if (imm) bus.push(S(['ir_trunk', 'ir_imm', 'imm_out'], ['IR', 'SEXT5'], `imm5 is IR[4:0]. SEXT makes it 16 bits: ${h(i.imm)}.`, { solo:true, fw:['ir_trunk', 'ir_imm'] }));
+      const K = `ALUK = ${s.ALUK}, so the ALU`;
+      const op = { ADD:`${K} adds: ${h(i.a)} + ${h(i.b)} = ${h(i.alu)}.`, AND:`${K} does AND: ${h(i.a)} AND ${h(i.b)} = ${h(i.alu)}.`,
+        NOT:`${K} flips every bit: NOT ${h(i.a)} = ${h(i.alu)}.`, PASSA:`${K} passes A straight through: ${h(i.alu)}.` }[s.ALUK];
+      const pick = !two ? '' : imm ? `IR[5] = 1, so SR2MUX picks the sign-extended imm5 (${h(i.imm)}), not SR2. `
+                                   : `IR[5] = 0, so SR2MUX picks SR2 OUT (${h(i.sr2)}). `;
+      const opw = two ? ['sr1_alu', 'sr2mux_out', ...(imm ? ['imm_out'] : ['sr2']), ...IR_FIELD_PATH.mode] : ['sr1_alu'];
+      bus.push(S(opw, two ? ['SR2MUX', 'ALU'] : ['ALU'], pick + op, { solo:true, fw:two ? ['sr1_alu', 'sr2mux_out'] : ['sr1_alu'] }));
+      bus.push(S(['alu_out', 'alu_out2'], ['GateALU'], `GateALU = 1, so the result (${h(i.alu)}) goes onto the bus.`, solo));
+    }
+    const v = h(i.bus);
+    if (s['LD.MAR']) bus.push(S(['bus_mar'], ['MAR'], `MAR takes the value from the bus: MAR ← ${v}.`));
+    if (s['LD.IR']) bus.push(S(['bus_ir'], ['IR'], `IR takes the value from the bus: IR ← ${v}.`));
+    if (s['LD.REG']) bus.push(s.GateALU
+      ? S(['reg_in'], ['REG'], `The bus carries ${v} to the register file. LD.REG = 1 and DR = R${i.dridx}, so R${i.dridx} ← ${v}.`, solo)
+      : S(['reg_in'], ['REG'], `R${i.dridx} takes the value from the bus: R${i.dridx} ← ${v}.`, solo));
+    if (s['LD.MDR'] && !s['MIO.EN']) bus.push(S(['bus_mdr'], ['MDR'], `MDR takes the value from the bus: MDR ← ${v}.`));
+    if (s['LD.PC'] && s.PCMUX === 'BUS') bus.push(S(['bus_pcmux', 'mux_pc'], ['PCMUX', 'PC'], `PCMUX picks the bus, and the PC takes the value: PC ← ${v}.`));
+  }
+  if (s['LD.PC'] && s.PCMUX === 'PC+1') pc.push(S(['pc_out', 'pc_h', 'inc_in', 'inc_mux', 'mux_pc'], ['PC', 'INC', 'PCMUX'], `PC ← PC + 1 = ${h(i.pc1)}. The +1 box adds 1, and PCMUX picks it.`));
+  if (s['LD.PC'] && s.PCMUX === 'ADDER') pc.push(...adder(), S(['adder_pcmux', 'mux_pc'], ['PCMUX', 'PC'], `PCMUX picks the adder output, and the PC takes it: PC ← ${h(i.pcmux)}.`));
+  if (s['LD.CC']) cc.push(S(['bus_logic', 'logic_nzp'], ['LOGIC', 'N', 'Z', 'P'], `LD.CC = 1, so LOGIC checks the bus value (${h(i.bus)}) and sets the condition codes. It is ${SIGN[st.cc]}, so ${st.cc} = 1.`));
+  return [mem, bus, pc, cc].filter(f => f.length);
+}
+/* Is a value tag on (or right next to) one of these wires? */
+function tagNear(t, wires) {
+  if (BUS_Y.includes(t.y) && /ADDRESS|DATA/.test(t.t)) return true;      // followBox decides for the bus value
+  const d = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, k = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+    return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy); };
+  for (const id of wires) { const P = WIRES[id]; for (let k = 1; k < P.length; k++) if (d([t.x, t.y], P[k - 1], P[k]) < 40) return true; }
+  return false;
+}
+/* During a stop, the bus value label moves to where this stop's wires meet the bus. */
+function busTagsFor(w, tags) {
+  const xs = {};
+  w.forEach(id => { if ((WIRE_PARTS[id] || []).includes('BUS')) WIRES[id].forEach(([x, y]) => { if (BUS_Y.includes(y)) (xs[y] = xs[y] || []).push(x); }); });
+  return tags.map(t => {
+    if (!BUS_Y.includes(t.y) || !/ADDRESS|DATA/.test(t.t) || !xs[t.y]) return t;
+    const tw = t.t.length * 7.6 + 11, x0 = Math.min(...xs[t.y]);
+    let x = x0 + tw / 2 + 24;
+    if (x + tw / 2 > BUS_X - 12) x = x0 - tw / 2 - 24;
+    return { ...t, x };
+  });
+}
+/* g.fw (if given) are the wires that set the frame; g.w are the wires drawn thicker. */
+function stopBox(g, L) {
+  const parts = new Set([...g.p].filter(p => L.comps.has(p) || L.loaded.has(p)).map(partOf));
+  const fw = [...(g.fw || g.w)];
+  const part = { wires:new Map(fw.map(id => [id, L.wires.get(id)])), comps:parts, loaded:new Set(), stubs:L.stubs, tags:busTagsFor(g.w, L.tags).filter(t => tagNear(t, fw)) };
+  return followBox(part, new Set([...parts, ...g.p.has('IR') ? ['IR'] : []]));
+}
+/* The stops of one tick: [{ frame, w (wires to draw thicker, or null), cap, meanwhile }] */
+function stopsOf(st) {
+  if (!st) return [{ frame:FULL_VB.slice(), w:null, cap:null }];
+  const L = lights(st), whole = frameOf(followBox(L));
+  const one = [{ frame:whole, w:null, cap:null }];
+  if (!followOn() || !sameVB(whole, FULL_VB)) return one;           // it fits in one zoomed frame
+  const out = [];
+  flowsOf(st).forEach((flow, fi) => {
+    let cur = null;
+    const done = g => out.push({ frame:frameOf(stopBox(g, L), STOP_MIN), w:g.w, cap:g.caps.join(' '), meanwhile:fi > 0 });
+    flow.forEach(sg => {
+      const w = sg.w.filter(id => L.wires.has(id));
+      if (!w.length) return;
+      const g = { w:new Set(w), p:new Set(sg.p), caps:[sg.cap], solo:sg.solo, fw:sg.fw && new Set(sg.fw.filter(id => L.wires.has(id))) };
+      if (cur && !cur.solo && !g.solo) {
+        const m = { w:new Set([...cur.w, ...g.w]), p:new Set([...cur.p, ...g.p]), caps:[...cur.caps, ...g.caps],
+          fw:(cur.fw || g.fw) && new Set([...(cur.fw || cur.w), ...(g.fw || g.w)]) };
+        const f = frameOf(stopBox(m, L), STOP_MIN);
+        if (!sameVB(f, FULL_VB) && f[2] <= STOP_MAX * FULL_VB[2]) { cur = m; return; }
+      }
+      if (cur) done(cur);
+      cur = g;
+    });
+    if (cur) done(cur);
+  });
+  return out.length > 1 ? out : one;
+}
+const atEnd = () => idx >= trace.steps.length - 1 && sub >= stopsOf(current()).length - 1;
+const ARROW = t => t.replace(/<-/g, '←');
+/* Show the current stop: caption, thicker wires, dots in the path strip, and the camera. */
+function renderStop() {
+  const st = current(), stops = stopsOf(st), n = stops.length;
+  sub = Math.max(0, Math.min(sub, n - 1));
+  const sp = stops[sub], multi = n > 1;
+  refs.lit.querySelectorAll('.wlit').forEach(e => e.classList.toggle('focus', multi && sp.w.has(e.getAttribute('data-wire'))));
+  if (lit) drawTags(multi ? busTagsFor(sp.w, lit.tags) : lit.tags);
+  const lbl = $('stoplbl'), tx = $('stoptxt');
+  if (!st) { lbl.textContent = 'Ready.'; tx.textContent = 'Press Step to start.'; }
+  else if (multi) {
+    lbl.textContent = `State ${st.def.label} · part ${sub + 1} of ${n}`;
+    tx.innerHTML = (sub === 0 ? '<span class="mw">All of this happens in one clock tick. Part by part:</span> ' : '')
+      + (sp.meanwhile ? '<span class="mw">Meanwhile, in the same clock tick:</span> ' : '') + esc(sp.cap);
+  } else { lbl.textContent = `State ${st.def.label}`; tx.textContent = ARROW(st.def.rtl.join(';  ')); }
+  $('timeline').querySelectorAll('.pbox').forEach((b, k) => {
+    b.querySelector('.pdots').textContent = k === idx && multi ? stops.map((_, j) => j === sub ? '●' : '○').join('') : '';
+  });
+  followCam();
+  syncButtons();
+}
+const followFrame = () => {
+  const st = current();
+  if (!st || !lit) return FULL_VB.slice();
+  const sp = stopsOf(st);
+  return sp[Math.min(sub, sp.length - 1)].frame;
+};
+function followCam() {
+  if (!followOn()) { syncFollowBtn(); return; }
+  setVB(followFrame(), 520);
+}
+/* The bar button: whole datapath <-> back to this step. The next step follows again. */
+function syncFollowBtn() {
+  const b = $('followAll'); if (!b) return;
+  b.hidden = !followOn();
+  const whole = sameVB(vbTarget, FULL_VB), nothing = sameVB(followFrame(), FULL_VB);   // nothing to zoom to
+  b.textContent = whole && !nothing ? 'Zoom to this step' : 'Whole datapath';
+  b.setAttribute('aria-pressed', String(whole));
+  b.disabled = whole && nothing;
 }
 
 /* ===== Controls ===== */
-function stop() { if (timer) { clearInterval(timer); timer = null; syncButtons(); } }
-function stepF() { notice = ''; if (idx < trace.steps.length - 1) { idx++; render(); } if (idx >= trace.steps.length - 1) stop(); }
+function stepF() {
+  notice = '';
+  if (idx >= 0 && sub < stopsOf(current()).length - 1) { sub++; renderStop(); return; }
+  if (idx < trace.steps.length - 1) { idx++; sub = 0; render(); }
+}
+function stepB() {
+  if (idx < 0) return;
+  if (sub > 0) { sub--; renderStop(); return; }
+  idx--; sub = 99; render();                    // renderStop() trims sub to the last stop of that tick
+}
 /* While typing (quiet), wait for a pause before showing an error. */
 function setInstr(src, quiet) {
   clearTimeout(errTimer);
   let w;
   try { w = assemble(src); } catch (e) {
-    instrBad = true; stop(); syncButtons();
+    instrBad = true; syncButtons();
     const show = () => {
       $('instr').classList.add('bad'); $('top').classList.add('stale');
       $('err').textContent = `${e.message} Still showing the last valid instruction.`; $('hint').hidden = true;
@@ -1197,12 +1795,13 @@ function setInstr(src, quiet) {
   word = w; instrBad = false;
   $('instr').classList.remove('bad'); $('top').classList.remove('stale'); $('err').textContent = ''; $('hint').hidden = false;
   if (same) { syncButtons(); return true; }
-  notice = ''; stop(); rebuild();
+  notice = ''; rebuild();
   return true;
 }
 function openDetail() {
   if (!$('optDetail').checked) { $('optDetail').checked = true; $('optDetail').onchange(); }
-  $('detail').scrollIntoView({ behavior:reduced() ? 'auto' : 'smooth' });
+  if (document.body.classList.contains('side')) $('fsmcard').scrollIntoView({ block:'nearest', behavior:reduced() ? 'auto' : 'smooth' });
+  else $('detail').scrollIntoView({ behavior:reduced() ? 'auto' : 'smooth' });
 }
 function setup() {
   buildDatapath(); buildFsm();
@@ -1221,20 +1820,19 @@ function setup() {
   };
   $('instr').onkeydown = e => { if (e.key === 'Enter' && setInstr($('instr').value)) $('step').focus(); };
   $('instr').onblur = () => { if (instrBad) setInstr($('instr').value); };
-  $('step').onclick = () => { const first = idx < 0; stop(); stepF(); if (first) dpIntoView(); };
-  $('back').onclick = () => { stop(); if (idx >= 0) { idx--; render(); } };
-  $('reset').onclick = () => { stop(); notice = ''; idx = -1; render(); };
-  const startTimer = () => { timer = setInterval(stepF, +$('speed').value); };
-  $('play').onclick = () => {
-    if (timer) { stop(); return; }
-    const end = idx >= trace.steps.length - 1, first = idx < 0 || end;
-    if (end) { idx = -1; render(); }
-    startTimer(); stepF(); syncButtons();     // the timer exists first, so a last step can stop it
-    if (first) dpIntoView();
+  $('step').onclick = () => { const first = idx < 0; stepF(); if (first) dpIntoView(); };
+  $('back').onclick = stepB;
+  $('reset').onclick = () => { notice = ''; idx = -1; sub = 0; render(); };
+  $('optDetail').onchange = () => {
+    const on = $('optDetail').checked; document.body.classList.toggle('details', on);
+    if (!on) $('optSide').checked = false;
+    applySide(); render(); requestAnimationFrame(placeCard);
   };
-  $('speed').onchange = () => { if (timer) { clearInterval(timer); startTimer(); } $('speed').blur(); };
-  $('optDetail').onchange = () => { const on = $('optDetail').checked; document.body.classList.toggle('details', on); $('jump').hidden = !on; render(); };
-  $('optAcv').onchange = () => { acvOn = $('optAcv').checked; notice = 'The list of states changed, so the instruction restarted.'; stop(); rebuild(); };
+  $('optSide').onchange = () => {
+    if ($('optSide').checked && !$('optDetail').checked) $('optDetail').checked = true;
+    $('optDetail').onchange();
+  };
+  $('fsmWhole').onclick = () => { fsmWhole = !fsmWhole; renderFsm(); };
   document.querySelectorAll('input[name=cc]').forEach(r => { r.onchange = () => { init.N = +(r.value === 'N'); init.Z = +(r.value === 'Z'); init.P = +(r.value === 'P'); restarted('the condition codes'); }; });
   $('memaddb').onclick = () => {
     const v = parseVal($('memnew').value, true);
@@ -1243,22 +1841,42 @@ function setup() {
     extraAddrs.add(v); $('memnew').value = ''; render();
   };
   $('memnew').onkeydown = e => { if (e.key === 'Enter') $('memaddb').click(); };
-  $('restore').onclick = () => { stop(); init = initMachine(); extraAddrs = new Set(); rebuild(); };
+  $('restore').onclick = () => { init = initMachine(); extraAddrs = new Set(); rebuild(); };
   refs.c_CONTROL.addEventListener('click', openDetail);
   refs.c_CONTROL.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(); } });
+  $('optDim').onchange = applyDim;
+  dp.addEventListener('click', e => {
+    const t = e.target.closest ? e.target.closest('[data-part]') : null;
+    if (t) showCard(t.getAttribute('data-part')); else hideCard();
+  });
+  $('dpcardX').onclick = hideCard;
+  $('dpcardZoom').onclick = () => { if (cardPart) zoomTo(cardPart); };
+  $('dpcardAll').onclick = $('unzoom').onclick = () => setVB(FULL_VB);
+  $('optFollow').onchange = () => { if (followOn()) { sub = 0; renderStop(); } else { renderStop(); setVB(FULL_VB); } syncZoomBtns(); };
+  $('followAll').onclick = () => {
+    if (sameVB(vbTarget, FULL_VB)) setVB(followFrame(), 520); else setVB(FULL_VB, 520);
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (cardPart) hideCard(); else if (!isFull()) setVB(FULL_VB);
+  });
+  window.addEventListener('resize', placeCard);
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target, tag = t.tagName, checkbox = tag === 'INPUT' && t.type === 'checkbox';
     if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && !checkbox)) return;   // these use the keys themselves
+    if (t.closest && t.closest('summary')) return;
     const go = f => { e.preventDefault(); f(); };
-    if (e.key === 'ArrowRight') go(() => $('step').click());
+    if (e.key === 'ArrowRight') go(() => {      // past the last stop, while following: step back out to the whole datapath
+      if (followOn() && !instrBad && atEnd()) setVB(FULL_VB, 520);
+      else $('step').click();
+    });
     if (e.key === 'ArrowLeft') go(() => $('back').click());
     if (e.key === 'Home') go(() => $('reset').click());
-    if (e.key === 'End') go(() => { stop(); notice = ''; idx = trace.steps.length - 1; render(); });
+    if (e.key === 'End') go(() => { notice = ''; idx = trace.steps.length - 1; sub = 0; render(); });
     if (e.key === ' ' && !checkbox && !t.closest('button, a, [role=button]')) go(() => $('step').click());
   });
   new ResizeObserver(() => document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px')).observe($('bar'));
-  acvOn = $('optAcv').checked;
   rebuild();
   $('optDetail').onchange();
 }

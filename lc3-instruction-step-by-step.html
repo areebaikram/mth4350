@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LC-3: One Instruction, Step by Step</title>
+<style>
+  :root {
+    --bg: #0f1420; --bg2: #161d2c; --line: #e6e2d6; --muted: #8b93a7; --faint: #3a4358;
+    --addr: #c792ff; --data: #6cb6ff; --op: #ffa657; --dr: #7ee787; --sr1: #f778ba;
+    --mode: #e3b341; --unused: #7d8590; --sr2: #56d4dd; --kit: #d9b36c;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 40%, #151c2c 0%, var(--bg) 70%); color: var(--line); font-family: var(--sans); overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 22px 0; font-size: 18px; }
+  #badge { font-family: var(--mono); font-size: 20px; color: var(--mode); min-width: 260px; letter-spacing: .03em; transition: opacity .3s; }
+  #counter { color: var(--muted); font-size: 16px; margin-left: auto; }
+  button { background: #1d2538; color: var(--line); border: 1px solid #3a4560; border-radius: 8px; font: 600 17px var(--sans); padding: 7px 16px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #26304a; }
+  button:disabled { opacity: .35; cursor: default; }
+  #next { background: #2a3b63; border-color: #5272b8; }
+  label.tog { display: flex; align-items: center; gap: 6px; color: var(--kit); font-size: 16px; cursor: pointer; user-select: none; }
+  #stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
+  svg#dp { width: 100%; height: 100%; display: block; }
+  #cap { min-height: 2.9em; padding: 4px 40px 18px; text-align: center; font-size: clamp(18px, 2.6vh, 32px); line-height: 1.35; }
+  #cap.in { animation: capin .6s ease-out; }
+  @keyframes capin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .a { color: var(--addr); font-family: var(--mono); }
+  .d { color: var(--data); font-family: var(--mono); }
+  .k { color: var(--mode); }
+
+  /* SVG */
+  svg text { font-family: var(--sans); fill: var(--line); }
+  .s { fill: none; stroke: var(--line); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+  .box { fill: var(--bg2); }
+  .wire { stroke-width: 2.2; opacity: .85; }
+  .f.arrow { fill: var(--line); opacity: .85; }
+  .gate { fill: var(--bg); }
+  .bus { stroke: #aab2c5; stroke-width: 13; stroke-linecap: butt; opacity: .55; }
+  .name { font-size: 28px; font-weight: 700; }
+  .small { font-size: 18px; fill: var(--muted); }
+  .val { font-family: var(--mono); font-size: 28px; text-anchor: middle; }
+  .va { fill: var(--addr); }
+  .vd { fill: var(--data); }
+  .row { font-family: var(--mono); font-size: 24px; }
+  .kit { font-size: 19px; font-style: italic; fill: var(--kit) !important; display: none; }
+  body.kitchen .kit { display: inline; }
+  .hl { fill: none; stroke: none; }
+  .glow { filter: drop-shadow(0 0 7px var(--gc, #fff)) drop-shadow(0 0 2px var(--gc, #fff)); }
+  .tok text { font-family: var(--mono); font-size: 25px; text-anchor: middle; dominant-baseline: central; }
+</style>
+</head>
+<body>
+<header>
+  <span id="badge"></span>
+  <span id="counter"></span>
+  <button id="back" title="Left arrow">◀ Back</button>
+  <button id="replay" title="R">Replay scene</button>
+  <button id="next" title="Right arrow or space">Next ▶</button>
+</header>
+<div id="stage"><svg id="dp" viewBox="0 0 1600 1010" preserveAspectRatio="xMidYMid meet"></svg></div>
+<div id="cap"></div>
+
+<script>
+"use strict";
+
+
+const C = { addr:'#c792ff', data:'#6cb6ff', op:'#ffa657', dr:'#7ee787', sr1:'#f778ba', mode:'#e3b341', unused:'#7d8590', sr2:'#56d4dd', line:'#e6e2d6', bg:'#0f1420' };
+const FULL = [0, 0, 1600, 1010];
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('dp');
+const REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- tiny SVG builders ----------
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, cls, attrs) {
+  const t = el('text', Object.assign({ x, y, class: cls || '' }, attrs || {}), parent);
+  t.textContent = s; return t;
+}
+function box(p, x, y, w, h, extra) { return el('rect', Object.assign({ x, y, width: w, height: h, rx: 6, class: 's box' }, extra || {}), p); }
+function wire(p, pts, arrow = true) {
+  el('path', { d: 'M' + pts.map(q => q.join(',')).join('L'), class: 's wire' }, p);
+  if (arrow) {
+    const [x1, y1] = pts[pts.length - 2], [x2, y2] = pts[pts.length - 1];
+    const a = Math.atan2(y2 - y1, x2 - x1), L = 13, W = 6.5;
+    const bx = x2 - L * Math.cos(a), by = y2 - L * Math.sin(a);
+    const pt = (dx, dy) => (bx + dx).toFixed(1) + ',' + (by + dy).toFixed(1);
+    el('polygon', { points: `${x2},${y2} ${pt(-W * Math.sin(a), W * Math.cos(a))} ${pt(W * Math.sin(a), -W * Math.cos(a))}`, class: 'f arrow' }, p);
+  }
+}
+function gate(p, x, y, up, id) { // tri-state buffer triangle
+  const s = 13, d = up ? -1 : 1;
+  return el('polygon', { points: `${x - s},${y - d * s * .8} ${x + s},${y - d * s * .8} ${x},${y + d * s * .8}`, class: 's gate', id }, p);
+}
+function group(id) { return el('g', { id, opacity: 0 }, svg); }
+
+// ---------- build the picture ----------
+const rowY = i => 184 + i * 35.75;           // register rows
+const rowC = i => rowY(i) + 17.9;
+const memY = i => 832 + i * 39;               // memory rows
+const memC = i => memY(i) + 19.5;
+const REG0 = ['x0000', 'x0005', 'x000A', 'x0000', 'x0000', 'x0000', 'x0000', 'x0000'];
+const MEM = [['x3000', 'x1642'], ['x3001', 'x5020'], ['x3002', 'x1021'], ['x3003', 'xF025']];
+
+const defsG = el('g', {}, svg);
+// title (scene 0)
+let g = group('g-title');
+txt(g, 800, 440, 'One instruction, step by step', '', { 'text-anchor': 'middle', 'font-size': 60, 'font-weight': 300 });
+txt(g, 800, 505, 'inside the LC-3', 'small', { 'text-anchor': 'middle', 'font-size': 30 });
+
+// MEMORY
+g = group('g-mem');
+box(g, 260, 790, 620, 200);
+el('line', { x1: 260, y1: 832, x2: 880, y2: 832, class: 's' }, g);
+txt(g, 570, 821, 'MEMORY', 'name', { 'text-anchor': 'middle', 'font-size': 24, 'letter-spacing': 2 });
+MEM.forEach(([a, v], i) => {
+  el('rect', { id: 'mrow' + i, x: 266, y: memY(i) + 3, width: 608, height: 33, rx: 5, class: 'hl' }, g);
+  txt(g, 400, memC(i) + 8, a, 'row va', { 'text-anchor': 'middle' });
+  txt(g, 790, memC(i) + 8, v, 'row vd', { 'text-anchor': 'middle' });
+});
+txt(g, 570, memC(3) + 7, '⋮', 'small', { 'text-anchor': 'middle', 'font-size': 20, dy: 18, opacity: 0 });
+txt(g, 570, 773, '', 'small', { id: 'memwait', 'text-anchor': 'middle', 'font-style': 'italic', 'font-size': 20 });
+
+// PC
+g = group('g-pc');
+box(g, 640, 150, 220, 60);
+txt(g, 658, 190, 'PC', 'name');
+txt(g, 780, 190, 'x3000', 'val va', { id: 'pcv' });
+
+// +1
+g = group('g-inc');
+box(g, 470, 150, 90, 60);
+txt(g, 515, 191, '+1', 'name', { 'text-anchor': 'middle' });
+wire(g, [[680, 210], [680, 250], [515, 250], [515, 210]]);
+wire(g, [[515, 150], [515, 122], [700, 122], [700, 150]]);
+
+// MAR + MDR
+g = group('g-marmdr');
+box(g, 260, 690, 220, 60, { id: 'marbox' });
+txt(g, 278, 730, 'MAR', 'name');
+txt(g, 400, 730, '', 'val va', { id: 'marv' });
+box(g, 640, 690, 220, 60, { id: 'mdrbox' });
+txt(g, 658, 730, 'MDR', 'name');
+txt(g, 790, 730, '', 'val vd', { id: 'mdrv' });
+wire(g, [[400, 750], [400, 790]]);
+wire(g, [[790, 790], [790, 750]]);
+
+// IR
+g = group('g-ir');
+box(g, 260, 470, 300, 60, { id: 'irbox' });
+txt(g, 278, 510, 'IR', 'name');
+txt(g, 430, 510, '', 'val vd', { id: 'irv' });
+txt(g, 578, 509, '', 'val', { id: 'irsum', style: 'text-anchor:start', fill: C.op });
+
+// BUS (+ the stubs that connect pieces already drawn)
+g = group('g-bus');
+el('path', { d: 'M1420,90 H110 V640 H1420', class: 's bus', id: 'busline' }, g);
+txt(g, 0, 0, 'BUS', 'name', { transform: 'translate(86,365) rotate(-90)', 'text-anchor': 'middle', 'font-size': 24, 'letter-spacing': 3, fill: '#aab2c5' });
+wire(g, [[820, 150], [820, 97]]); gate(g, 820, 124, true, 'gatePC');
+wire(g, [[400, 647], [400, 690]]);
+wire(g, [[700, 690], [700, 647]]); gate(g, 700, 668, true, 'gateMDR');
+wire(g, [[820, 647], [820, 690]]);
+wire(g, [[520, 633], [520, 530]]);
+
+// REGISTER FILE
+g = group('g-reg');
+box(g, 1120, 150, 240, 320);
+txt(g, 1240, 175, 'REGISTERS', 'name', { 'text-anchor': 'middle', 'font-size': 21, 'letter-spacing': 2 });
+el('line', { x1: 1120, y1: 184, x2: 1360, y2: 184, class: 's' }, g);
+REG0.forEach((v, i) => {
+  el('rect', { id: 'rrow' + i, x: 1125, y: rowY(i) + 3, width: 230, height: 30, rx: 5, class: 'hl' }, g);
+  txt(g, 1142, rowC(i) + 8, 'R' + i, 'row');
+  txt(g, 1290, rowC(i) + 8, v, 'row vd', { id: 'r' + i, 'text-anchor': 'middle' });
+});
+wire(g, [[1240, 97], [1240, 150]]);
+
+// ALU
+g = group('g-alu');
+el('polygon', { points: '1120,505 1225,505 1240,522 1255,505 1360,505 1300,585 1180,585', class: 's box', id: 'alubody' }, g);
+txt(g, 1240, 568, 'ALU', 'name', { 'text-anchor': 'middle', 'font-size': 26 });
+txt(g, 1172, 532, 'SR1', 'small', { 'text-anchor': 'middle', 'font-size': 15 });
+txt(g, 1308, 532, 'SR2', 'small', { 'text-anchor': 'middle', 'font-size': 15 });
+wire(g, [[1180, 470], [1180, 505]]);
+wire(g, [[1300, 470], [1300, 505]]);
+wire(g, [[1240, 585], [1240, 633]]); gate(g, 1240, 609, false, 'gateALU');
+txt(g, 1100, 552, '', 'val', { id: 'alueq', style: 'text-anchor:end', 'font-size': 26 });
+
+// NZP note
+g = group('g-nzp');
+box(g, 1385, 420, 150, 74);
+txt(g, 1460, 448, 'N  Z  P', 'small', { 'text-anchor': 'middle', 'font-size': 20, fill: C.line });
+txt(g, 1460, 481, '0  0  1', 'val', { 'font-size': 25, fill: C.mode });
+
+// CONTROL (closing scene)
+g = group('g-ctl');
+box(g, 145, 125, 295, 165);
+txt(g, 292, 158, 'CONTROL', 'name', { 'text-anchor': 'middle', 'font-size': 24, 'letter-spacing': 2 });
+txt(g, 292, 182, '(a finite state machine)', 'small', { 'text-anchor': 'middle', 'font-size': 17 });
+const STATES = [18, 28, 30, 32, 1], SX = [175, 233, 291, 349, 407], SY = 225, SR = 21;
+STATES.forEach((s, i) => {
+  if (i) wire(g, [[SX[i - 1] + SR, SY], [SX[i] - SR, SY]]);
+  el('circle', { cx: SX[i], cy: SY, r: SR, class: 's box', id: 'st' + s }, g);
+  txt(g, SX[i], SY + 6, String(s), 'row', { 'text-anchor': 'middle', 'font-size': 17 });
+});
+el('path', { d: 'M407,246 C407,282 175,282 175,252', class: 's wire', id: 'stloop' }, g);
+el('polygon', { points: '175,246 169.5,258 180.5,258', class: 'f arrow' }, g);
+
+// DECODE layer and token layer (on top)
+const decG = el('g', { id: 'g-dec' }, svg);
+const tokG = el('g', { id: 'g-tok' }, svg);
+
+// ---------- animation engine ----------
+const CANCEL = { cancel: true };
+let gen = 0, cur = 0;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const $ = id => document.getElementById(id);
+let camVB = FULL.slice();
+function setVB(v) { camVB = v.slice(); svg.setAttribute('viewBox', v.map(n => n.toFixed(2)).join(' ')); }
+
+function polyLen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
+function polyAt(pts, d) {
+  for (let i = 1; i < pts.length; i++) {
+    const s = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (d <= s || i === pts.length - 1) { const t = s ? Math.min(1, d / s) : 1; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]; }
+    d -= s;
+  }
+  return pts[pts.length - 1];
+}
+
+function makeCtx(myGen) {
+  const c = {
+    instant: true,
+    alive() { if (myGen !== gen) throw CANCEL; },
+    tween(dur, fn, e = ease) {
+      c.alive();
+      if (c.instant) { fn(1); return Promise.resolve(); }
+      return new Promise((res, rej) => {
+        const t0 = performance.now();
+        const f = now => {
+          if (myGen !== gen) return rej(CANCEL);
+          const t = Math.min(1, (now - t0) / dur);
+          fn(e(t));
+          t < 1 ? requestAnimationFrame(f) : res();
+        };
+        requestAnimationFrame(f);
+      });
+    },
+    wait(ms) { return c.tween(ms, () => {}); },
+    caption(html) { c.alive(); const cap = $('cap'); cap.innerHTML = html; cap.classList.remove('in'); if (!c.instant) { void cap.offsetWidth; cap.classList.add('in'); } },
+    badge(s) { c.alive(); $('badge').textContent = s; },
+    async draw(id, dur = 1400) { // 3b1b-style "create": strokes draw, then fills & text fade in
+      const gr = $(id); gr.setAttribute('opacity', 1);
+      const strokes = [...gr.querySelectorAll('.s')], others = [...gr.querySelectorAll('text, .f')];
+      const lens = strokes.map(s => (s.getTotalLength ? s.getTotalLength() : 500) + 1);
+      strokes.forEach((s, i) => { s.style.strokeDasharray = lens[i]; s.style.strokeDashoffset = lens[i]; s.style.fillOpacity = 0; });
+      others.forEach(o => o.style.opacity = 0);
+      await c.tween(dur * .6, t => strokes.forEach((s, i) => s.style.strokeDashoffset = lens[i] * (1 - t)));
+      await c.tween(dur * .4, t => { strokes.forEach(s => s.style.fillOpacity = t); others.forEach(o => o.style.opacity = t); });
+      strokes.forEach(s => { s.style.strokeDasharray = ''; s.style.strokeDashoffset = ''; s.style.fillOpacity = ''; });
+      others.forEach(o => o.style.opacity = '');
+    },
+    fade(node, to, dur = 600) { const from = +(node.getAttribute('opacity') ?? 1); return c.tween(dur, t => node.setAttribute('opacity', from + (to - from) * t)); },
+    camera(v, dur = 1500) { const from = camVB.slice(); return c.tween(dur, t => setVB(from.map((a, i) => a + (v[i] - a) * t))); },
+    hl(id, color, on = true) { c.alive(); const r = $(id); r.style.fill = on ? color + '33' : ''; r.style.stroke = on ? color : ''; r.style.strokeWidth = on ? 2 : ''; },
+    glow(id, color, on = true) { c.alive(); const n = $(id); if (on) { n.classList.add('glow'); n.style.setProperty('--gc', color); } else n.classList.remove('glow'); },
+    async flash(id, color, dur = 700) { // brief glow pulse on an element
+      if (c.instant) return; c.glow(id, color, true); await c.wait(dur); c.glow(id, color, false);
+    },
+    async setVal(id, s, color) { // write a value into a box, with a small pop
+      c.alive(); const t = $(id); t.textContent = s;
+      if (color) t.style.fill = color;
+      if (c.instant) return;
+      const bb = t.getBBox(), cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
+      await c.tween(450, k => { const sc = 1 + .25 * Math.sin(Math.PI * k); t.setAttribute('transform', `translate(${cx},${cy}) scale(${sc}) translate(${-cx},${-cy})`); });
+      t.removeAttribute('transform');
+    },
+    token(label, color, x, y) {
+      c.alive(); if (c.instant) return null;
+      const tg = el('g', { class: 'tok', transform: `translate(${x},${y})`, opacity: 0 }, tokG);
+      tg._xy = [x, y]; tg._color = color;
+      el('rect', { x: -54, y: -21, width: 108, height: 42, rx: 9, fill: '#0b101b', stroke: color, 'stroke-width': 2.5 }, tg);
+      const t = txt(tg, 0, 1, label, ''); t.setAttribute('fill', color);
+      tg.style.filter = `drop-shadow(0 0 8px ${color}88)`;
+      return tg;
+    },
+    async appear(tok, dur = 350) { if (!tok) return; await c.tween(dur, t => tok.setAttribute('opacity', t)); },
+    async move(tok, pts, dur) { // glide along a polyline, leaving a fading trail on the wire
+      if (!tok) return;
+      pts = [tok._xy].concat(pts);
+      const L = polyLen(pts);
+      const trail = el('path', { d: 'M' + pts.map(q => q.join(',')).join('L'), fill: 'none', stroke: tok._color, 'stroke-width': 5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .75, 'stroke-dasharray': L + 1, 'stroke-dashoffset': L + 1 }, tokG);
+      tokG.insertBefore(trail, tokG.firstChild);
+      dur = dur || Math.max(700, Math.min(2300, L * 1.15));
+      try {
+        await c.tween(dur, t => {
+          const [x, y] = polyAt(pts, L * t);
+          tok.setAttribute('transform', `translate(${x},${y})`);
+          trail.setAttribute('stroke-dashoffset', (L + 1) * (1 - t));
+        });
+      } finally { tok._xy = pts[pts.length - 1]; }
+      c.tween(500, t => trail.setAttribute('opacity', .75 * (1 - t))).then(() => trail.remove(), () => {});
+    },
+    async relabel(tok, s, color) {
+      if (!tok) return; const t = tok.querySelector('text');
+      await c.tween(200, k => t.setAttribute('opacity', 1 - k));
+      t.textContent = s; if (color) { t.setAttribute('fill', color); tok.querySelector('rect').setAttribute('stroke', color); }
+      await c.tween(200, k => t.setAttribute('opacity', k));
+    },
+    async drop(tok, dur = 300) { if (!tok) return; await c.tween(dur, t => tok.setAttribute('opacity', 1 - t)); tok.remove(); }
+  };
+  return c;
+}
+
+// ---------- reset to the empty picture ----------
+function resetAll() {
+  ['g-title', 'g-mem', 'g-pc', 'g-inc', 'g-marmdr', 'g-ir', 'g-bus', 'g-reg', 'g-alu', 'g-nzp', 'g-ctl'].forEach(id => {
+    const gr = $(id); gr.setAttribute('opacity', 0); gr.classList.remove('glow');
+    gr.querySelectorAll('*').forEach(n => { n.style.strokeDasharray = n.style.strokeDashoffset = n.style.fillOpacity = n.style.opacity = ''; n.classList.remove('glow'); });
+  });
+  tokG.innerHTML = ''; decG.innerHTML = ''; decG.setAttribute('opacity', 1);
+  $('pcv').textContent = 'x3000'; $('marv').textContent = ''; $('mdrv').textContent = ''; $('irv').textContent = '';
+  $('irsum').textContent = ''; $('alueq').textContent = ''; $('memwait').textContent = '';
+  REG0.forEach((v, i) => { const t = $('r' + i); t.textContent = v; t.style.fill = ''; t.removeAttribute('transform'); $('rrow' + i).removeAttribute('style'); });
+  for (let i = 0; i < 4; i++) $('mrow' + i).removeAttribute('style');
+  ['gatePC', 'gateMDR', 'gateALU'].forEach(id => $(id).style.fill = '');
+  STATES.forEach(s => $('st' + s).style.fill = '');
+  setVB(FULL);
+}
+
+// ---------- decode helpers ----------
+const BITS = '0001011001000010'.split('');
+const FIELDS = [
+  { a: 0, b: 3, col: C.op, l1: 'opcode', l2: 'ADD' },
+  { a: 4, b: 6, col: C.dr, l1: 'DR', l2: 'R3' },
+  { a: 7, b: 9, col: C.sr1, l1: 'SR1', l2: 'R1' },
+  { a: 10, b: 10, col: C.mode, l1: 'mode', l2: 'reg' },
+  { a: 11, b: 12, col: C.unused, l1: 'unused', l2: '' },
+  { a: 13, b: 15, col: C.sr2, l1: 'SR2', l2: 'R2' }
+];
+const fieldOf = i => FIELDS.findIndex(f => i >= f.a && i <= f.b);
+const BW = 40, BITY = 362;
+const nibX = i => 580 - 356 + i * BW + Math.floor(i / 4) * 24 + BW / 2;
+const fldX = i => 580 - 385 + i * BW + fieldOf(i) * 26 + BW / 2;
+async function setGate(c, id, color, on) { c.alive(); $(id).style.fill = on ? color : ''; }
+
+// ---------- scenes ----------
+const BUILD = (id, html) => async c => { c.badge(''); c.caption(html); await c.draw(id); };
+const scenes = [
+  async c => { c.badge(''); c.caption('Press <b>Next ▶</b> to build the LC-3 datapath, one piece at a time.'); await c.fade($('g-title'), 1, 1200); },
+  async c => {
+    c.badge(''); c.caption('<b>MEMORY</b>: numbered rows. Each row has an <span class="a">address</span> and holds a 16-bit <span class="d">value</span>.');
+    await c.fade($('g-title'), 0, 500); await c.draw('g-mem', 1600);
+  },
+  BUILD('g-pc', '<b>PC</b> (program counter): the <span class="a">address</span> of the next instruction.'),
+  BUILD('g-inc', '<b>+1</b>: adds 1 to the PC, so the PC points to the next row.'),
+  BUILD('g-marmdr', '<b>MAR</b> holds the <span class="a">address</span> we want. <b>MDR</b> holds the <span class="d">value</span> that comes out of memory.'),
+  BUILD('g-ir', '<b>IR</b> (instruction register): holds the instruction we are running now.'),
+  async c => { c.badge(''); c.caption('The <b>BUS</b>: one shared road between the parts. Only one value can travel on it at a time.'); await c.draw('g-bus', 2200); },
+  BUILD('g-reg', '<b>REGISTER FILE</b>: 8 small, fast places to keep values, R0 to R7.'),
+  BUILD('g-alu', '<b>ALU</b>: does the math (ADD, AND, NOT).'),
+
+  // FETCH: state 18 (two parts, same clock tick)
+  async c => {
+    c.badge('FETCH · state 18'); c.caption('State 18: <b>MAR ← PC</b>. The address <span class="a">x3000</span> travels over the bus into MAR.');
+    const t = c.token('x3000', C.addr, 780, 180); await c.appear(t);
+    await setGate(c, 'gatePC', C.addr, true);
+    await c.move(t, [[820, 150], [820, 90], [110, 90], [110, 640], [400, 640], [400, 720]], 2300);
+    await setGate(c, 'gatePC', C.addr, false);
+    await c.drop(t, 200); await c.setVal('marv', 'x3000'); c.flash('marbox', C.addr);
+  },
+  async c => {
+    c.badge('FETCH · state 18'); c.caption('<span class="k">In the same clock tick:</span> <b>PC ← PC + 1</b>. Now PC = <span class="a">x3001</span>.');
+    const t = c.token('x3000', C.addr, 780, 180); await c.appear(t);
+    await c.move(t, [[680, 210], [680, 250], [515, 250], [515, 180]], 1300);
+    await c.relabel(t, 'x3001');
+    await c.move(t, [[515, 122], [700, 122], [700, 180], [780, 180]], 1100);
+    await c.drop(t, 200); await c.setVal('pcv', 'x3001');
+  },
+  // state 28
+  async c => {
+    c.badge('FETCH · state 28'); c.caption('State 28: <b>MDR ← M[MAR]</b>. Memory finds row <span class="a">x3000</span>. Memory is slow: we wait until it is ready.');
+    const t = c.token('x3000', C.addr, 400, 720); await c.appear(t, 200);
+    await c.move(t, [[400, memC(0)]], 800); await c.drop(t, 200);
+    c.hl('mrow0', C.addr);
+    if (!c.instant) for (let k = 1; k <= 3; k++) { $('memwait').textContent = 'waiting' + ' .'.repeat(k); await c.wait(450); }
+    $('memwait').textContent = '';
+    c.caption('Memory is ready: the <span class="d">value</span> <span class="d">x1642</span> goes into MDR.');
+    const v = c.token('x1642', C.data, 790, memC(0)); await c.appear(v, 250);
+    await c.move(v, [[790, 720]], 900); await c.drop(v, 200);
+    await c.setVal('mdrv', 'x1642'); c.flash('mdrbox', C.data);
+  },
+  // state 30
+  async c => {
+    c.badge('FETCH · state 30'); c.caption('State 30: <b>IR ← MDR</b>. The instruction <span class="d">x1642</span> travels over the bus into the IR.');
+    c.hl('mrow0', C.addr, false);
+    const t = c.token('x1642', C.data, 790, 720); await c.appear(t, 250);
+    await setGate(c, 'gateMDR', C.data, true);
+    await c.move(t, [[700, 700], [700, 640], [520, 640], [520, 500], [430, 500]], 1700);
+    await setGate(c, 'gateMDR', C.data, false);
+    await c.drop(t, 200); await c.setVal('irv', 'x1642'); c.flash('irbox', C.data);
+  },
+  // DECODE: state 32
+  async c => {
+    c.badge('DECODE · state 32'); c.caption('State 32: <b>DECODE</b>. The control looks at the 16 bits in the IR.');
+    await c.camera([110, 150, 1000, 631], 1300);
+    decG.innerHTML = '';
+    const hex = '1642'.split('').map((h, k) => txt(decG, 430, 510, h, 'val', { fill: C.data, opacity: 0 }));
+    const bits = BITS.map((b, i) => {
+      const bg = el('g', { opacity: 0, transform: `translate(${nibX(i)},${BITY})` }, decG);
+      el('rect', { x: -17, y: -22, width: 34, height: 44, rx: 5, fill: '#121a2a', stroke: '#4a5670', 'stroke-width': 1.5 }, bg);
+      txt(bg, 0, 9, b, 'val', { 'font-size': 26 });
+      return bg;
+    });
+    // hex digits rise out of the IR
+    await c.tween(900, t => hex.forEach((h, k) => {
+      const tx = (nibX(4 * k) + nibX(4 * k + 3)) / 2;
+      h.setAttribute('x', 430 + (tx - 430) * t); h.setAttribute('y', 510 + (318 - 510) * t); h.setAttribute('opacity', Math.min(1, t * 2));
+    }));
+    // each hex digit becomes 4 bits
+    for (let k = 0; k < 4; k++) await c.tween(260, t => { for (let j = 0; j < 4; j++) bits[4 * k + j].setAttribute('opacity', t); });
+    await c.wait(c.instant ? 0 : 350);
+    c.caption('Group the bits into <b>fields</b>: <span style="color:' + C.op + '">0001</span> = ADD, <span style="color:' + C.dr + '">DR = R3</span>, <span style="color:' + C.sr1 + '">SR1 = R1</span>, <span style="color:' + C.mode + '">mode 0</span> (use a register), <span style="color:' + C.sr2 + '">SR2 = R2</span>.');
+    // regroup into fields and color
+    await c.tween(1100, t => {
+      hex.forEach(h => h.setAttribute('opacity', 1 - t));
+      bits.forEach((bg, i) => {
+        bg.setAttribute('transform', `translate(${nibX(i) + (fldX(i) - nibX(i)) * t},${BITY})`);
+        const r = bg.querySelector('rect'), tx = bg.querySelector('text'), col = FIELDS[fieldOf(i)].col;
+        if (t > .5) { r.setAttribute('stroke', col); tx.setAttribute('fill', col); }
+      });
+    });
+    const labs = [];
+    FIELDS.forEach(f => {
+      const x1 = fldX(f.a) - 18, x2 = fldX(f.b) + 18, cx = (x1 + x2) / 2;
+      const lg = el('g', { opacity: 0 }, decG);
+      el('rect', { x: x1, y: BITY + 28, width: x2 - x1, height: 4, rx: 2, fill: f.col }, lg);
+      txt(lg, cx, BITY + 58, f.l1, '', { 'text-anchor': 'middle', 'font-size': 19, fill: f.col });
+      txt(lg, cx, BITY + 86, f.l2, 'row', { 'text-anchor': 'middle', 'font-size': 22, 'font-weight': 700, fill: f.col });
+      labs.push(lg);
+    });
+    for (const lg of labs) await c.tween(220, t => lg.setAttribute('opacity', t));
+    $('irsum').textContent = '= ADD R3, R1, R2'; $('irsum').setAttribute('opacity', 0);
+    await c.tween(500, t => $('irsum').setAttribute('opacity', t));
+  },
+  // EXECUTE: state 1 (three sub-scenes)
+  async c => {
+    c.badge('EXECUTE · state 1'); c.caption('State 1: the register file sends <b>R1</b> = <span class="d">x0005</span> and <b>R2</b> = <span class="d">x000A</span> to the ALU.');
+    await c.camera([600, 40, 1000, 631], 1300);
+    c.hl('rrow1', C.sr1); c.hl('rrow2', C.sr2);
+    await c.wait(c.instant ? 0 : 400);
+    const a = c.token('x0005', C.data, 1290, rowC(1)), b = c.token('x000A', C.data, 1290, rowC(2));
+    await Promise.all([c.appear(a), c.appear(b)]);
+    await Promise.all([c.move(a, [[1180, rowC(1)], [1180, 488]], 1300), c.move(b, [[1300, 488]], 1300)]);
+  },
+  async c => {
+    c.badge('EXECUTE · state 1'); c.caption('The ALU adds: <span class="d">x0005</span> + <span class="d">x000A</span> = <span class="d">x000F</span>.');
+    const a = c.token('x0005', C.data, 1180, 488), b = c.token('x000A', C.data, 1300, 488);
+    if (a) { a.setAttribute('opacity', 1); b.setAttribute('opacity', 1); }
+    await Promise.all([c.move(a, [[1240, 548]], 800), c.move(b, [[1240, 548]], 800)]);
+    await Promise.all([c.drop(a, 250), c.drop(b, 250)]);
+    c.flash('alubody', C.data, 600);
+    $('alueq').innerHTML = '<tspan fill="' + C.data + '">x0005</tspan> + <tspan fill="' + C.data + '">x000A</tspan> = <tspan fill="' + C.data + '" font-weight="700">x000F</tspan>';
+    $('alueq').setAttribute('opacity', 0);
+    await c.tween(700, t => $('alueq').setAttribute('opacity', t));
+  },
+  async c => {
+    c.badge('EXECUTE · state 1'); c.caption('<span class="d">x000F</span> travels over the bus into <b>R3</b> (the DR). The condition codes <b>N Z P</b> become <span class="k">0 0 1</span> (positive).');
+    await c.camera(FULL, 1100);
+    const t = c.token('x000F', C.data, 1240, 548); await c.appear(t, 250);
+    await setGate(c, 'gateALU', C.data, true);
+    await c.move(t, [[1240, 640], [110, 640], [110, 90], [1240, 90], [1240, 165], [1240, rowC(3)], [1290, rowC(3)]], 2600);
+    await setGate(c, 'gateALU', C.data, false);
+    c.hl('rrow1', '', false); c.hl('rrow2', '', false); c.hl('rrow3', C.dr);
+    await c.drop(t, 200); await c.setVal('r3', 'x000F', C.dr);
+    await c.draw('g-nzp', 900);
+  },
+  // CLOSING
+  async c => {
+    c.badge('one instruction');
+    c.caption('All of this was <b>one instruction</b>. The control (a finite state machine) ran it one clock tick at a time: <span class="k">18 → 28 → 30 → 32 → 1 → back to 18</span>.');
+    c.hl('rrow3', '', false);
+    await c.camera([-50, -30, 1700, 1073], 1200);
+    await c.draw('g-ctl', 1200);
+    const PARTS = { 18: ['g-pc', 'g-inc', 'g-marmdr'], 28: ['g-mem', 'g-marmdr'], 30: ['g-ir', 'g-bus'], 32: ['g-ir', 'g-dec'], 1: ['g-reg', 'g-alu', 'g-bus'] };
+    if (c.instant) return;
+    for (const s of STATES) {
+      $('st' + s).style.fill = C.mode + '66';
+      PARTS[s].forEach(id => c.glow(id, C.mode, true));
+      await c.wait(750);
+      PARTS[s].forEach(id => c.glow(id, C.mode, false));
+      $('st' + s).style.fill = '';
+    }
+    c.glow('stloop', C.mode, true); await c.wait(600); c.glow('stloop', C.mode, false);
+    $('st18').style.fill = C.mode + '66';
+  }
+];
+
+// ---------- navigation ----------
+function goto(n, animate) {
+  n = Math.max(0, Math.min(scenes.length - 1, n));
+  gen++; cur = n; const c = makeCtx(gen);
+  resetAll();
+  $('counter').textContent = `Scene ${n + 1} / ${scenes.length}`;
+  $('back').disabled = n === 0; $('next').disabled = n === scenes.length - 1;
+  (async () => {
+    try {
+      for (let i = 0; i < n; i++) await scenes[i](c);
+      c.instant = !animate || REDUCED;
+      await scenes[n](c);
+    } catch (e) { if (e !== CANCEL) { console.error(e); window.__err = String(e && e.stack || e); } }
+  })();
+}
+$('next').onclick = () => goto(cur + 1, true);
+$('back').onclick = () => goto(cur - 1, false);
+$('replay').onclick = () => goto(cur, true);
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.key === ' ') return;
+  if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); if (cur < scenes.length - 1) goto(cur + 1, true); }
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); if (cur > 0) goto(cur - 1, false); }
+  else if (e.key === 'r' || e.key === 'R') goto(cur, true);
+});
+window.__goto = goto;
+goto(0, true);
+</script>
+</body>
+</html>
