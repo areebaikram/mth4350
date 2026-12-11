@@ -659,8 +659,13 @@ function resetAll() {
     const gr = $(id); gr.setAttribute('opacity', 0); gr.classList.remove('glow');
     gr.querySelectorAll('*').forEach(n => { n.style.strokeDasharray = n.style.strokeDashoffset = n.style.fillOpacity = n.style.opacity = ''; n.classList.remove('glow'); });
   });
-  tokG.innerHTML = ''; decG.innerHTML = ''; decG.setAttribute('opacity', 1); credG.innerHTML = '';
+  // The credits scene fades the WHOLE stage out, including the card layer (tokG). It must be made
+  // visible again here, or after one visit to the credits every card the courier carries is invisible
+  // (until a page refresh). Same for decG; credG is emptied.
+  tokG.innerHTML = ''; tokG.setAttribute('opacity', 1); decG.innerHTML = ''; decG.setAttribute('opacity', 1); credG.innerHTML = '';
   $('pcv').textContent = 'x3000'; ['marv', 'mdrv', 'irv', 'irsum', 'calc', 'calcexpr', 'calcmode'].forEach(id => $(id).textContent = '');
+  // a value "pop" (setVal) stopped midway by Next/Back would leave its text scaled up
+  ['pcv', 'marv', 'mdrv', 'irv', 'irsum', 'calc', 'calcexpr', 'calcmode', 'clipnum'].forEach(id => $(id).removeAttribute('transform'));
   $('clipnum').textContent = '18';
   REG0.forEach((v, i) => { const t = $('r' + i); t.textContent = v; t.style.fill = ''; t.removeAttribute('transform'); const r = $('rrow' + i); r.style.fill = r.dataset.fill; r.style.stroke = r.style.strokeWidth = ''; });
   for (let i = 0; i < 4; i++) { $('tray' + i).removeAttribute('transform'); $('front' + i).removeAttribute('transform'); const r = $('drect' + i); r.style.fill = r.dataset.fill; r.style.stroke = r.style.strokeWidth = ''; }
@@ -668,10 +673,11 @@ function resetAll() {
   $('wait').setAttribute('opacity', 0); $('meanwhile').setAttribute('opacity', 0); sand(1); sandFall.setAttribute('opacity', 0);
   ODO.forEach(t => t.textContent = ''); odoDig.forEach(t => t.textContent = ''); odoRoll.removeAttribute('transform'); click.setAttribute('opacity', 0);
   btns.forEach(b => { b.r.style.fill = '#fffdf8'; b.bg.removeAttribute('transform'); });
-  ['calcG', 'rackG', 'cabG', 'odoG', 'bellG', 'nzpG', 'stoolG', 'clipG'].forEach(id => $(id).removeAttribute('transform'));
+  // anything that bounces: a bounce stopped midway by Next/Back would leave it shifted (the closing scene bounces the cubbies too)
+  ['calcG', 'rackG', 'cabG', 'odoG', 'bellG', 'nzpG', 'stoolG', 'clipG', 'pcboxG', 'marboxG', 'mdrboxG', 'irboxG'].forEach(id => $(id).removeAttribute('transform'));
   bellBtn.removeAttribute('transform'); dingG.setAttribute('opacity', 0);
   pointer(drwC(0));
-  seesaw(0); ssCard.setAttribute('opacity', 0); LAMP.forEach(L => { L.lamp.style.fill = '#e9ecef'; L.lamp.classList.remove('glow'); L.bit.textContent = ''; });
+  seesaw(0); ssCard.setAttribute('opacity', 0); LAMP.forEach(L => { L.lamp.style.fill = '#e9ecef'; L.lamp.classList.remove('glow'); L.bit.textContent = ''; L.bit.removeAttribute('transform'); });
   Object.values(FIGS).forEach(F => F.reset());
   Object.values(BUBS).forEach(B => { B.g.setAttribute('opacity', 0); B.g.removeAttribute('transform'); });
   courier.card = null; placeCourier(HOME[0], HOME[1], 1, null);

@@ -60,6 +60,14 @@
   .ph.unused { color: #6b6b76; background: #fff; border-style: dashed; font-weight: 500; }
   .ph.on { background: var(--hl); border-color: #b89100; }
   .opt { font-size: .85rem; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .ver { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: .85rem; margin-bottom: 6px; }
+  .ver > span { font-weight: 600; }
+  .top .ver label { display: inline-flex; align-items: center; gap: 3px; font-weight: 500; font-size: .85rem; margin: 0; cursor: pointer; }
+  .stackregs { display: grid; grid-template-columns: repeat(3, auto 1fr); gap: 3px 5px; align-items: center; font-family: var(--mono); font-size: .84rem; margin-top: 5px; }
+  .stackregs label { font-weight: 700; text-align: right; white-space: nowrap; }
+  .stackregs input { width: 100%; min-width: 0; font-family: var(--mono); font-size: .84rem; padding: 1px 3px; border: 1px solid #bbb; border-radius: 4px; background: #fff; }
+  .stackregs input.chg-now { background: var(--hl); }
+  .addframe { fill: #fbf7ff; stroke: #b9a3cc; stroke-width: 1.2; stroke-dasharray: 5 4; }
   /* the path strip: this instruction's states, in order */
   .timeline { display: flex; flex-wrap: wrap; gap: 4px 2px; align-items: stretch; }
   .pbox { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-width: 64px; max-width: 11em; padding: 2px 6px 3px; border: 2px solid var(--line); border-radius: 7px; background: #fff; cursor: pointer; font: inherit; color: var(--ink); }
@@ -227,10 +235,14 @@
 <body>
 <div class="wrap">
   <h1>LC-3 Datapath Explorer</h1>
-  <p class="sub">Enter one instruction, then step through it one clock cycle at a time. Wires, states, and RTL (register transfer language) follow the LC-3 state machine.</p>
+  <p class="sub">Enter one instruction, then step through it one clock cycle at a time. Wires, states, and RTL (register transfer language) follow the LC-3 state machine.<span id="subNewer" hidden> TRAP and RTI follow the newer LC-3, which uses a supervisor stack (Patt &amp; Patel Figure C.7). The extra parts it needs are in the box to the right of the bus.</span></p>
 
   <div class="top" id="top">
     <div>
+      <div class="ver" role="radiogroup" aria-labelledby="verlbl"><span id="verlbl">LC-3 version:</span>
+        <label><input type="radio" name="ver" value="orig" checked autocomplete="off"> Original</label>
+        <label><input type="radio" name="ver" value="newer" autocomplete="off"> Newer (stack)</label>
+      </div>
       <label for="preset">Example</label>
       <select id="preset"></select>
       <label for="instr">Or type an instruction</label>
@@ -315,6 +327,11 @@
           <label><input type="radio" name="cc" value="Z"> Z</label>
           <label><input type="radio" name="cc" value="P"> P</label>
         </div>
+        <div class="stackregs" id="stackregs" hidden>
+          <label for="regPSR" title="Processor status register: [15] privilege (1 = user), [10:8] priority, [2:0] N Z P">PSR</label><input id="regPSR" spellcheck="false">
+          <label for="regSSP">Saved SSP</label><input id="regSSP" spellcheck="false">
+          <label for="regUSP">Saved USP</label><input id="regUSP" spellcheck="false">
+        </div>
         <div class="hint">Changing a register, the condition codes, or memory restarts the instruction.</div>
         <div class="inlinemsg" id="regmsg" role="status"></div>
       </div>
@@ -338,7 +355,8 @@
         <div class="fsmhd"><h2>Inside the control box: the finite state machine</h2><button class="btn" id="fsmWhole" type="button" aria-pressed="false">Whole FSM</button></div>
         <div class="fsmscroll" id="fsmscroll"><svg id="fsm" viewBox="0 0 1100 532" role="img" aria-label="LC-3 finite state machine"></svg></div>
         <details class="fsmnotes" id="fsmnotes" open><summary>Notes on this map</summary>
-        <p class="foot">State numbers follow Patt &amp; Patel Figure C.2. Each box is one state. Memory states wait until the memory is ready (R = 1); this applet treats memory as ready after one cycle. Interrupts are left out, so the [INT] check in state 18 is not shown. Chapter 4's "States 1 to 4" are this machine's states 18, 28, 30, and 32. &dagger; TRAP follows the older LC-3 used in our activity: R7 &lt;- PC, return with RET. States 28&dagger; and 30&dagger; use the older book's numbers and are different from fetch states 28 and 30. The newer LC-3 uses a supervisor stack instead.</p>
+        <p class="foot" id="fsmNoteOrig">State numbers follow Patt &amp; Patel Figure C.2. Each box is one state. Memory states wait until the memory is ready (R = 1); this applet treats memory as ready after one cycle. Interrupts are left out, so the [INT] check in state 18 is not shown. Chapter 4's "States 1 to 4" are this machine's states 18, 28, 30, and 32. &dagger; TRAP follows the older LC-3 used in our activity: R7 &lt;- PC, return with RET. States 28&dagger; and 30&dagger; use the older book's numbers and are different from fetch states 28 and 30. The newer LC-3 uses a supervisor stack instead.</p>
+        <p class="foot" id="fsmNoteNewer" hidden>State numbers follow Patt &amp; Patel Figures C.2 and C.7 (LC3Tools behaves this way). Each box is one state. Memory states wait until the memory is ready (R = 1); this applet treats memory as ready after one cycle. Interrupts are left out, so the [INT] check in state 18 is not shown. Chapter 4's "States 1 to 4" are this machine's states 18, 28, 30, and 32. TRAP and RTI use the supervisor stack, the PSR, and the extra parts of Figure C.8 (the box to the right of the bus). The printed box for state 45 repeats the text of state 59; the book's text says state 45 saves R6 in Saved USP and loads R6 from Saved SSP, and that is what this applet does. In state 47, the figure gives only Vector &lt;- IR[7:0]; this applet sends IR[7:0] through ZEXT, MARMUX, and the bus, a path Figure C.8 allows.</p>
         </details>
         <p class="foot" id="fsmstop" hidden></p>
       </div>
@@ -360,11 +378,22 @@ const bin = (v, n) => (v >>> 0).toString(2).padStart(n, '0').slice(-n);
 const OP = { BR:0, ADD:1, LD:2, ST:3, JSR:4, AND:5, LDR:6, STR:7, RTI:8, NOT:9, LDI:10, STI:11, JMP:12, RES:13, LEA:14, TRAP:15 };
 const OPNAME = ['BR','ADD','LD','ST','JSR','AND','LDR','STR','RTI','NOT','LDI','STI','JMP','(reserved)','LEA','TRAP'];
 const TRAPS = { GETC:0x20, OUT:0x21, PUTS:0x22, IN:0x23, PUTSP:0x24, HALT:0x25 };
+/* Newer LC-3 (P&P Figures C.7 and C.8): TRAP and RTI use the supervisor stack. */
+let newer = false;
+const SIGNAMES2 = ['LD.Priv','LD.Priority','LD.SavedSSP','LD.SavedUSP','LD.Vector','GatePC-1','GatePSR','GateSP','GateVector','SPMUX','TableMUX','PSRMUX','Set.Priv'];
+const h8 = v => 'x' + (v & 0xFF).toString(16).toUpperCase().padStart(2, '0');
+const psrOf = m => ((m.priv & 1) << 15) | ((m.prio & 7) << 8) | (m.N << 2) | (m.Z << 1) | m.P;
+const SP_SIG = d => ({ SR1MUX:'SP', SPMUX:d, GateSP:1, 'LD.REG':1, DRMUX:'SP' });
+const PSR_SAY = 'The PSR (processor status register) holds the privilege bit PSR[15] (1 = user mode, 0 = supervisor mode), the priority PSR[10:8], and the condition codes N, Z, P in PSR[2:0].';
 const SIGNAMES = ['LD.MAR','LD.MDR','LD.IR','LD.BEN','LD.REG','LD.CC','LD.PC','GatePC','GateMDR','GateALU','GateMARMUX','PCMUX','DRMUX','SR1MUX','ADDR1MUX','ADDR2MUX','MARMUX','ALUK','MIO.EN','R.W'];
 const SEL_ENC = {
   PCMUX: { 'PC+1':'00', BUS:'01', ADDER:'10' },
-  DRMUX: { 'IR[11:9]':'00', R7:'01' },
-  SR1MUX: { 'IR[11:9]':'00', 'IR[8:6]':'01' },
+  DRMUX: { 'IR[11:9]':'00', R7:'01', SP:'10' },
+  SR1MUX: { 'IR[11:9]':'00', 'IR[8:6]':'01', SP:'10' },
+  SPMUX: { 'SP+1':'00', 'SP-1':'01', 'Saved SSP':'10', 'Saved USP':'11' },
+  TableMUX: { x00:'0', x01:'1' },
+  PSRMUX: { individual:'0', BUS:'1' },
+  'Set.Priv': { Supervisor:'0', User:'1' },
   ADDR1MUX: { PC:'0', BaseR:'1' },
   ADDR2MUX: { ZERO:'00', offset6:'01', PCoffset9:'10', PCoffset11:'11' },
   MARMUX: { 'IR[7:0]':'0', ADDER:'1' },
@@ -432,17 +461,76 @@ const ST = {
   T28:{ label:'28†', rtl:['MDR <- M[MAR]', 'R7 <- PC'], ph:['EXECUTE'], sig:{ ...MEMRD, GatePC:1, 'LD.REG':1, DRMUX:'R7' }, val: x => [memv(x), `R7 <- ${h(x.b.PC)}`], say: 'Memory returns the service routine address. The bus is free, so the return address goes from the PC into R7 in the same cycle.' },
   T30:{ label:'30†', rtl:['PC <- MDR'], ph:['EXECUTE'], sig:{ GateMDR:1, PCMUX:'BUS', 'LD.PC':1 }, val: x => [`PC <- ${h(x.a.PC)}`], say: 'MDR goes over the bus and through PCMUX into the PC. The next fetch starts in the service routine.' },
   8:  { label:'8', rtl:['MAR <- SP', '[PSR[15]]'], stop:1, ph:['EXECUTE'], sig:{}, val: () => ['See Figure C.7'], say: 'RTI uses the supervisor stack and PSR, which this datapath drawing leaves out, so the applet stops here without running this state.' },
+  /* Newer LC-3 TRAP and RTI: P&P 3rd ed., Figure C.7 (p. 713), with the text on pp. 710-711 and 716-717. */
+  N15:{ label:'15', rtl:['Table <- x00', 'PC <- PC + 1', 'MDR <- PSR'], ph:['EXECUTE'], sig:{ TableMUX:'x00', 'LD.PC':1, PCMUX:'PC+1', GatePSR:1, 'LD.MDR':1, 'MIO.EN':0 },
+        val: x => ['Table <- x00', `PC <- ${h(x.b.PC)} + 1 = ${h(x.a.PC)}`, `MDR <- PSR = ${h(x.a.MDR)}`],
+        say: 'TRAP will save the PSR and the PC on the supervisor stack. First, the PSR goes over the bus into MDR, ready to be pushed. Table <- x00 picks the trap vector table (x0000 to x00FF). PC <- PC + 1 looks strange: state 43 pushes PC - 1, so this +1 makes the saved value the address right after the TRAP.' },
+  47: { label:'47', rtl:['Vector <- IR[7:0]', 'PSR[15] <- 0', '[PSR[15]]'], ph:['EXECUTE'], sig:{ GateMARMUX:1, MARMUX:'IR[7:0]', 'LD.Vector':1, 'LD.Priv':1, PSRMUX:'individual', 'Set.Priv':'Supervisor' },
+        val: x => [`Vector <- ${h8(x.a.Vector)}`, 'PSR[15] <- 0 (supervisor mode)', `PSR[15] was ${x.b.priv}, go to state ${x.nextLabel}`],
+        say: x => `The trap vector goes into Vector, and PSR[15] <- 0 puts the machine in supervisor mode, because the service routine is part of the operating system. Control tests the old PSR[15]: it was ${x.b.priv}, so ${x.b.priv ? 'the program was in user mode, and state 45 must switch to the supervisor stack' : 'the program was already in supervisor mode, so R6 is already the supervisor stack pointer'}.` },
+  45: { label:'45', rtl:['Saved_USP <- SP', 'SP <- Saved_SSP'], ph:['EXECUTE'], sig:{ ...SP_SIG('Saved SSP'), 'LD.SavedUSP':1 },
+        val: x => [`Saved_USP <- R6 = ${h(x.a.USP)}`, `R6 <- Saved_SSP = ${h(x.a.R[6])}`],
+        say: 'SP means R6, the stack pointer. Two transfers in one cycle: the user stack pointer (R6) is saved in Saved USP, and Saved SSP goes over the bus into R6. Now R6 points to the supervisor stack. (The printed box for state 45 has the text of state 59 by mistake; this follows the book\'s text.)' },
+  37: { label:'37', rtl:['MAR, SP <- SP - 1'], ph:['EXECUTE'], sig:{ ...SP_SIG('SP-1'), 'LD.MAR':1 },
+        val: x => [`MAR, R6 <- ${h(x.b.R[6])} - 1 = ${h(x.a.R[6])}`], say: 'Push, part 1: SP - 1 goes over the bus into both MAR and R6. The stack grows toward smaller addresses.' },
+  41: { label:'41', rtl:['Write: M[MAR] <- MDR'], ph:['EXECUTE'], sig:{ 'MIO.EN':1, 'R.W':'WR' }, val: x => [`M[${h(x.a.MAR)}] <- ${h(x.a.MDR)} (the PSR)`], say: 'Push, part 2: memory writes MDR (the PSR) to the top of the supervisor stack.' },
+  43: { label:'43', rtl:['MDR <- PC - 1'], ph:['EXECUTE'], sig:{ 'GatePC-1':1, 'LD.MDR':1, 'MIO.EN':0 },
+        val: x => [`MDR <- ${h(x.b.PC)} - 1 = ${h(x.a.MDR)}`], say: 'The -1 box subtracts 1 from the PC, and the result goes over the bus into MDR. Because of the extra +1 in state 15, this is the address right after the TRAP: the return address.' },
+  46: { label:'46', rtl:['MAR, SP <- SP - 1'], ph:['EXECUTE'], sig:{ ...SP_SIG('SP-1'), 'LD.MAR':1 },
+        val: x => [`MAR, R6 <- ${h(x.b.R[6])} - 1 = ${h(x.a.R[6])}`], say: 'Same as state 37: SP - 1 goes into MAR and R6, to push the next value.' },
+  52: { label:'52', rtl:['Write: M[MAR] <- MDR'], ph:['EXECUTE'], sig:{ 'MIO.EN':1, 'R.W':'WR' }, val: x => [`M[${h(x.a.MAR)}] <- ${h(x.a.MDR)} (the return address)`], say: 'Memory writes the return address onto the supervisor stack. Now the stack holds the PC on top and the PSR under it.' },
+  54: { label:'54', rtl:["MAR <- Table'Vector"], ph:['EXECUTE'], sig:{ GateVector:1, 'LD.MAR':1 },
+        val: x => [`MAR <- ${h8(x.b.Table)}'${h8(x.b.Vector).slice(1)} = ${h(x.a.MAR)}`], say: 'Table\'Vector means Table and Vector side by side: Table is bits [15:8], and Vector is bits [7:0]. This is the address of the entry in the trap vector table, and it goes over the bus into MAR.' },
+  53: { label:'53', rtl:['MDR <- M'], ph:['EXECUTE'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Memory returns the starting address of the service routine.' },
+  55: { label:'55', rtl:['PC <- MDR'], ph:['EXECUTE'], sig:{ GateMDR:1, PCMUX:'BUS', 'LD.PC':1 }, val: x => [`PC <- ${h(x.a.PC)}`], say: 'MDR goes over the bus and through PCMUX into the PC. The next fetch starts in the service routine, in supervisor mode. R7 did not change.' },
+  N8: { label:'8', rtl:['MAR <- SP', '[PSR[15]]'], ph:['EXECUTE'], sig:{ 'LD.MAR':1, GateALU:1, ALUK:'PASSA', SR1MUX:'SP' },
+        val: x => [`MAR <- R6 = ${h(x.a.MAR)}`, `PSR[15] = ${x.b.priv}, go to state ${x.nextLabel}`],
+        say: x => 'SP (R6) comes out of SR1 OUT. The ALU passes it through, and it goes over the bus into MAR, to pop the saved PC. ' + (x.b.priv ? 'Control tests PSR[15]: it is 1 (user mode). Only the operating system may use RTI, so this is a privilege mode exception.' : 'Control tests PSR[15]: it is 0 (supervisor mode), so RTI is allowed.') + ' (Figure C.7 gives only MAR <- SP; this applet uses the ALU path, like state 23.)' },
+  36: { label:'36', rtl:['MDR <- M'], ph:['EXECUTE'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Pop, part 1: memory returns the saved PC from the top of the stack.' },
+  38: { label:'38', rtl:['PC <- MDR'], ph:['EXECUTE'], sig:{ GateMDR:1, PCMUX:'BUS', 'LD.PC':1 }, val: x => [`PC <- ${h(x.a.PC)}`], say: 'The saved PC goes over the bus and through PCMUX into the PC.' },
+  39: { label:'39', rtl:['MAR, SP <- SP + 1'], ph:['EXECUTE'], sig:{ ...SP_SIG('SP+1'), 'LD.MAR':1 },
+        val: x => [`MAR, R6 <- ${h(x.b.R[6])} + 1 = ${h(x.a.R[6])}`], say: 'Pop, part 2: SP + 1 goes over the bus into both MAR and R6. Now MAR points to the saved PSR.' },
+  40: { label:'40', rtl:['MDR <- M'], ph:['EXECUTE'], sig:{ ...MEMRD }, val: x => [memv(x)], say: 'Memory returns the saved PSR.' },
+  42: { label:'42', rtl:['PSR <- MDR'], ph:['EXECUTE'], sig:{ GateMDR:1, PSRMUX:'BUS', 'LD.Priv':1, 'LD.Priority':1, 'LD.CC':1 },
+        val: x => [`PSR <- ${h(x.a.MDR)}`, `PSR[15] = ${x.a.priv} (${x.a.priv ? 'user' : 'supervisor'} mode), CC = ${x.cc}`],
+        say: x => 'The saved PSR goes over the bus into the PSR. ' + PSR_SAY + ` So the privilege mode, the priority, and the condition codes are back to what they were before the TRAP.` },
+  34: { label:'34', rtl:['SP <- SP + 1', '[PSR[15]]'], ph:['EXECUTE'], sig:{ ...SP_SIG('SP+1') },
+        val: x => [`R6 <- ${h(x.b.R[6])} + 1 = ${h(x.a.R[6])}`, `PSR[15] = ${x.a.priv}, go to state ${x.nextLabel}`],
+        say: x => 'SP + 1 goes into R6, so the PSR is popped too. Control tests the new PSR[15]: ' + (x.a.priv ? 'it is 1, so the program goes back to user mode, and state 59 must switch back to the user stack.' : 'it is 0, so the program stays in supervisor mode, and R6 stays the supervisor stack pointer.') },
+  51: { label:'51', rtl:['Nothing'], ph:['EXECUTE'], sig:{}, val: () => ['No transfer'], say: 'The program goes back to supervisor mode, so R6 stays as it is. Nothing happens in this state.' },
+  59: { label:'59', rtl:['Saved_SSP <- SP', 'SP <- Saved_USP'], ph:['EXECUTE'], sig:{ ...SP_SIG('Saved USP'), 'LD.SavedSSP':1 },
+        val: x => [`Saved_SSP <- R6 = ${h(x.a.SSP)}`, `R6 <- Saved_USP = ${h(x.a.R[6])}`],
+        say: 'Two transfers in one cycle: the supervisor stack pointer (R6) is saved in Saved SSP, and Saved USP goes over the bus into R6. The user program has its own stack pointer back.' },
+  44: { label:'44', rtl:['Table <- x01', 'Vector <- x00', 'MDR <- PSR', 'PSR[15] <- 0'], stop:1, ph:['EXECUTE'], sig:{}, val: () => ['Privilege mode exception'],
+        say: 'RTI in user mode is a privilege mode exception. The machine would start the exception service routine (vector x00 in the table at x0100), so the applet stops here. To run RTI, choose RTI from the examples, or press Restore example values: the RTI example starts in supervisor mode.' },
   13: { label:'13', rtl:['illegal opcode'], stop:1, ph:['EXECUTE'], sig:{}, val: () => ['Illegal opcode exception'], say: 'Opcode 1101 is reserved. The machine would raise an exception, so the applet stops here.' },
 };
 
-function nextState(id, m, ir, acv) {
-  const skip = s => (acv || !ST[s].acv) ? s : nextState(s, m, ir, acv);
+function nextState(id, m, ir, acv, b) {
+  const skip = s => (acv || !ST[s].acv) ? s : nextState(s, m, ir, acv, b);
   switch (id) {
     case 18: return skip(33);
     case 33: return 28;
     case 28: return 30;
     case 30: return 32;
-    case 32: return ir >>> 12;
+    case 32: { const op = ir >>> 12; return newer && op === 15 ? 'N15' : newer && op === 8 ? 'N8' : op; }
+    case 'N15': return 47;
+    case 47: return b.priv ? 45 : 37;            // the old PSR[15]: was the program in user mode?
+    case 45: return 37;
+    case 37: return 41;
+    case 41: return 43;
+    case 43: return 46;
+    case 46: return 52;
+    case 52: return 54;
+    case 54: return 53;
+    case 53: return 55;
+    case 'N8': return b.priv ? 44 : 36;
+    case 36: return 38;
+    case 38: return 39;
+    case 39: return 40;
+    case 40: return 42;
+    case 42: return 34;
+    case 34: return m.priv ? 59 : 51;           // the restored PSR[15]
     case 0:  return m.BEN ? 22 : null;
     case 4:  return (ir >> 11) & 1 ? 21 : 20;
     case 2: case 6: case 26: return skip(35);
@@ -465,15 +553,27 @@ function nextState(id, m, ir, acv) {
 function initMachine() {
   const mem = new Map([[0x0020,0x0300],[0x0021,0x0306],[0x0022,0x0310],[0x0023,0x031F],[0x0024,0x0340],[0x0025,0x0366],
     [0x3002,0x4000],[0x3003,0x0042],[0x3104,0x1234],[0x4000,0x00AB]]);
-  return { PC:0x3000, IR:0, MAR:0, MDR:0, R:[0x3100,0x0005,0x000A,0x0000,0x4000,0xFFFD,0x0000,0x0000], N:0, Z:0, P:1, BEN:0, mem };
+  const m = { PC:0x3000, IR:0, MAR:0, MDR:0, R:[0x3100,0x0005,0x000A,0x0000,0x4000,0xFFFD,0x0000,0x0000], N:0, Z:0, P:1, BEN:0, mem,
+    priv:1, prio:0, SSP:0x3000, USP:0x0000, Table:0, Vector:0 };      // the PSR and stack parts: used only by the newer LC-3
+  if (newer) m.R[6] = 0xFE00;                    // user stack pointer
+  return m;
 }
+/* RTI runs at the end of a service routine, in supervisor mode. This example stack holds what TRAP x25 pushed
+   from the user program at x3000: the return address x3001 on top, and the user PSR (x8001) under it. */
+function rtiMachine() {
+  const m = initMachine();
+  m.PC = 0x0500; m.priv = 0; m.R[6] = 0x2FFE; m.USP = 0xFE00; m.SSP = 0x3000;
+  m.mem.set(0x2FFE, 0x3001); m.mem.set(0x2FFF, 0x8001);
+  return m;
+}
+const exampleFor = w => newer && (w >>> 12) === 8 ? rtiMachine() : initMachine();
 const cloneM = m => ({ ...m, R:[...m.R], mem:new Map(m.mem) });
 const ccStr = m => m.N ? 'N' : m.Z ? 'Z' : 'P';
 
 /* One clock cycle: the signals drive the datapath, and latches update at the end. */
 function tick(m, s) {
   const ir = m.IR, i = {};
-  i.sr1idx = s.SR1MUX === 'IR[11:9]' ? (ir >> 9) & 7 : (ir >> 6) & 7;
+  i.sr1idx = s.SR1MUX === 'IR[11:9]' ? (ir >> 9) & 7 : s.SR1MUX === 'SP' ? 6 : (ir >> 6) & 7;
   i.sr2idx = ir & 7;
   i.sr1 = m.R[i.sr1idx]; i.sr2 = m.R[i.sr2idx];
   i.imm = sext(ir, 5);
@@ -486,9 +586,14 @@ function tick(m, s) {
   i.zext = ir & 0xFF;
   i.marmux = s.MARMUX === 'IR[7:0]' ? i.zext : i.adder;
   i.pc1 = (m.PC + 1) & 0xFFFF;
-  i.bus = s.GatePC ? m.PC : s.GateMDR ? m.MDR : s.GateALU ? i.alu : s.GateMARMUX ? i.marmux : null;
+  i.pcm1 = (m.PC - 1) & 0xFFFF;
+  i.psr = psrOf(m);
+  i.sp = { 'SP+1':(i.sr1 + 1) & 0xFFFF, 'SP-1':(i.sr1 - 1) & 0xFFFF, 'Saved SSP':m.SSP, 'Saved USP':m.USP }[s.SPMUX];
+  i.tv = ((m.Table & 0xFF) << 8) | (m.Vector & 0xFF);
+  i.bus = s.GatePC ? m.PC : s.GateMDR ? m.MDR : s.GateALU ? i.alu : s.GateMARMUX ? i.marmux
+    : s.GateSP ? i.sp : s.GatePSR ? i.psr : s['GatePC-1'] ? i.pcm1 : s.GateVector ? i.tv : null;
   i.pcmux = { 'PC+1':i.pc1, BUS:i.bus, ADDER:i.adder }[s.PCMUX];
-  i.dridx = s.DRMUX === 'R7' ? 7 : (ir >> 9) & 7;
+  i.dridx = s.DRMUX === 'R7' ? 7 : s.DRMUX === 'SP' ? 6 : (ir >> 9) & 7;
   const reading = s['MIO.EN'] && s['R.W'] === 'RD', writing = s['MIO.EN'] && s['R.W'] === 'WR';
   if (reading) i.memData = m.mem.get(m.MAR) ?? 0;
   const n = cloneM(m);
@@ -498,7 +603,14 @@ function tick(m, s) {
   if (s['LD.REG']) n.R[i.dridx] = i.bus;
   if (s['LD.MDR']) n.MDR = reading ? i.memData : i.bus;
   if (writing) n.mem.set(m.MAR, m.MDR);
-  if (s['LD.CC']) { const v = toSigned(i.bus); n.N = +(v < 0); n.Z = +(v === 0); n.P = +(v > 0); }
+  if (s['LD.CC'] && s.PSRMUX === 'BUS') { n.N = (i.bus >> 2) & 1; n.Z = (i.bus >> 1) & 1; n.P = i.bus & 1; }
+  else if (s['LD.CC']) { const v = toSigned(i.bus); n.N = +(v < 0); n.Z = +(v === 0); n.P = +(v > 0); }
+  if (s['LD.Priv']) n.priv = s.PSRMUX === 'BUS' ? (i.bus >> 15) & 1 : +(s['Set.Priv'] === 'User');
+  if (s['LD.Priority']) n.prio = (i.bus >> 8) & 7;
+  if (s['LD.SavedSSP']) n.SSP = i.sr1;
+  if (s['LD.SavedUSP']) n.USP = i.sr1;
+  if (s.TableMUX) n.Table = s.TableMUX === 'x01' ? 1 : 0;
+  if (s['LD.Vector']) n.Vector = i.bus & 0xFF;
   if (s['LD.BEN']) n.BEN = (((ir >> 11) & 1) & m.N) | (((ir >> 10) & 1) & m.Z) | (((ir >> 9) & 1) & m.P);
   return { n, i };
 }
@@ -510,7 +622,7 @@ function buildTrace(init, word, acv) {
   for (let guard = 0; guard < 30 && id !== null; guard++) {
     const def = ST[id];
     const { n, i } = tick(m, def.sig);
-    const nx = def.stop ? null : nextState(id, n, n.IR, acv);
+    const nx = def.stop ? null : nextState(id, n, n.IR, acv, m);
     steps.push({ id, def, sig:def.sig, i, b:m, a:n, ir:n.IR, cc:ccStr(n), next:nx, nextLabel:nx === null ? '18' : ST[nx].label });
     m = n; id = nx;
   }
@@ -523,6 +635,13 @@ function changes(st) {
   a.R.forEach((v, k) => { if (v !== b.R[k]) out.push(['R' + k, h(b.R[k]), h(v)]); });
   if (ccStr(a) !== ccStr(b)) out.push(['CC', ccStr(b), ccStr(a)]);
   if (a.BEN !== b.BEN) out.push(['BEN', b.BEN, a.BEN]);
+  if (newer) {
+    if (psrOf(a) !== psrOf(b)) out.push(['PSR', h(psrOf(b)), h(psrOf(a))]);
+    if (a.SSP !== b.SSP) out.push(['Saved_SSP', h(b.SSP), h(a.SSP)]);
+    if (a.USP !== b.USP) out.push(['Saved_USP', h(b.USP), h(a.USP)]);
+    if (a.Table !== b.Table) out.push(['Table', h8(b.Table), h8(a.Table)]);
+    if (a.Vector !== b.Vector) out.push(['Vector', h8(b.Vector), h8(a.Vector)]);
+  }
   for (const [k, v] of a.mem) if ((b.mem.get(k) ?? 0) !== v) out.push([`M[${h(k)}]`, h(b.mem.get(k) ?? 0), h(v)]);
   return out;
 }
@@ -669,6 +788,26 @@ const WIRE_PARTS = {
   bus_mdr:['BUS', 'MDR'], mdr_up:['MDR', 'GateMDR'], mdr_up2:['GateMDR', 'BUS'],
   mdr_mem:['MDR', 'MEM'], mem_mdr:['MEM', 'MDR'], mar_mem:['MAR', 'MEM'],
 };
+/* Newer LC-3 only (P&P Figure C.8): the -1 box next to the PC, and the stack parts to the right of the bus. */
+const WIRES2 = {
+  pc_m1:[[596,86],[682,86]], pcm1_up:[[700,75],[700,62]], pcm1_up2:[[700,46],[700,30]],
+  psr_out:[[1120,108],[1072,108]], psr_gate:[[1056,108],[1022,108]], bus_psr:[[1022,144],[1160,144],[1160,120]], set_priv:[[1205,142],[1205,120]],
+  table_out:[[1135,196],[1135,176],[1072,176]], vector_out:[[1221,196],[1221,176],[1135,176]], tv_gate:[[1056,176],[1022,176]],
+  tmux_out:[[1142,239],[1142,218]], bus_vec:[[1022,276],[1221,276],[1221,218]],
+  sp_tr:[[872,258],[872,300]], sp_in:[[872,300],[1280,300]],
+  sp_usp:[[1093,300],[1093,330]], sp_ssp:[[1175,300],[1175,330]], sp_inc:[[1238,300],[1238,336]], sp_dec:[[1280,300],[1280,336]],
+  usp_mux:[[1093,366],[1093,398]], ssp_mux:[[1175,366],[1175,398]], inc_mux2:[[1238,358],[1238,398]], dec_mux:[[1280,358],[1280,398]],
+  spmux_out:[[1187,424],[1187,446],[1072,446]], sp_gate:[[1056,446],[1022,446]],
+};
+['pcm1_up', 'pcm1_up2', 'psr_out', 'table_out', 'vector_out', 'sp_tr', 'sp_in', 'spmux_out'].forEach(id => NOARROW.add(id));
+Object.assign(WIRE_PARTS, {
+  pc_m1:['PC', 'DEC'], pcm1_up:['DEC', 'GatePCm1'], pcm1_up2:['GatePCm1', 'BUS'],
+  psr_out:['PSR', 'GatePSR'], psr_gate:['GatePSR', 'BUS'], bus_psr:['BUS', 'PSR'], set_priv:['PSR'],
+  table_out:['TABLE', 'GateVector'], vector_out:['VECTOR', 'GateVector'], tv_gate:['GateVector', 'BUS'], tmux_out:['TABLEMUX', 'TABLE'], bus_vec:['BUS', 'VECTOR'],
+  sp_tr:['REG'], sp_in:['REG'], sp_usp:['REG', 'USP'], sp_ssp:['REG', 'SSP'], sp_inc:['REG', 'SPINC'], sp_dec:['REG', 'SPDEC'],
+  usp_mux:['USP', 'SPMUX'], ssp_mux:['SSP', 'SPMUX'], inc_mux2:['SPINC', 'SPMUX'], dec_mux:['SPDEC', 'SPMUX'], spmux_out:['SPMUX', 'GateSP'], sp_gate:['GateSP', 'BUS'],
+});
+Object.assign(STUB_PART, { 'GatePC-1':'GatePCm1', GatePSR:'GatePSR', GateVector:'GateVector', GateSP:'GateSP', SPMUX:'SPMUX', TableMUX:'TABLEMUX' });
 const txt = (s, x, y, cls, parent, extra) => { const e = el('text', { x, y, class:cls, ...(extra || {}) }, parent); e.textContent = s; return e; };
 const dp = document.getElementById('dp');
 const refs = {};
@@ -684,6 +823,10 @@ function buildDatapath() {
   const gMem = el('g', {}, dp);
   const base = el('g', {}, dp);
   for (const id in WIRES) el('path', { d:ptsToD(WIRES[id]), class:'w0', 'data-wire':id, ...(NOARROW.has(id) ? {} : { 'marker-end':'url(#a0)' }) }, base);
+  refs.addBase = el('g', { style:'display:none' }, base);
+  el('rect', { x:1044, y:40, width:290, height:428, rx:8, class:'addframe' }, refs.addBase);
+  for (const id in WIRES2) el('path', { d:ptsToD(WIRES2[id]), class:'w0', 'data-wire':id, ...(NOARROW.has(id) ? {} : { 'marker-end':'url(#a0)' }) }, refs.addBase);
+  Object.assign(WIRES, WIRES2);
   // the bus
   onPart('BUS');
   refs.bus = el('path', { d:`M34 30L${BUS_X} 30L${BUS_X} 718L34 718`, fill:'none', stroke:'#1a1a1f', 'stroke-width':9, 'stroke-linejoin':'round' }, base);
@@ -791,6 +934,41 @@ function buildDatapath() {
   S('SR2', 'M736 240L760 240', 732, 244, 'end');
   S('SR1', 'M930 240L903 240', 909, 232, 'start');
 
+  // Newer LC-3 parts (Figure C.8). Drawn like the rest, then moved into a group that shows only in that mode.
+  const before = dp.childNodes.length;
+  const triL = (id, x, y) => { onPart(id); refs['c_' + id] = el('polygon', { points:`${x + 8},${y - 9} ${x + 8},${y + 9} ${x - 8},${y}`, class:'comp' }, dp); };
+  const stub2 = (key, d, x, y, anchor, label) => {
+    onPart(STUB_PART[key]);
+    refs.stubs[key] = { p:el('path', { d, class:'stub' }, dp), t:txt(label, x, y, 'sl', dp, { 'text-anchor':anchor }), label };
+  };
+  onPart(null);
+  txt('Extra parts for the stack', 1189, 58, 'ct', dp, { style:'font-size:13px' });
+  txt('(Patt & Patel Figure C.8)', 1189, 74, 'sl', dp, { 'text-anchor':'middle' });
+  box('DEC', 682, 75, 36, 22, '\u22121');
+  tri('GatePCm1', 700, 54);
+  stub2('GatePC-1', 'M730 54L709 54', 734, 58, 'start', 'GatePC\u22121');
+  box('PSR', 1120, 96, 100, 24, ''); refs.vPSR = txt('', 1170, 113, 'cv', dp); txt('PSR', 1243, 113, 'ct', dp);
+  refs.vPriv = txt('', 1262, 113, 'sl', dp);
+  triL('GatePSR', 1064, 108); stub2('GatePSR', 'M1064 99L1064 99', 1064, 94, 'middle', 'GatePSR');
+  onPart('PSR'); txt('Set.Priv', 1212, 142, 'sl', dp);
+  box('TABLE', 1110, 196, 50, 22, ''); refs.vTable = txt('', 1135, 212, 'cv', dp); txt('Table', 1086, 212, 'ct', dp);
+  box('VECTOR', 1196, 196, 50, 22, ''); refs.vVector = txt('', 1221, 212, 'cv', dp); txt('Vector', 1286, 212, 'ct', dp);
+  onPart('TABLE'); txt('[15:8]', 1130, 191, 'sl', dp, { 'text-anchor':'end', style:'font-size:12px' });
+  onPart('VECTOR'); txt('[7:0]', 1226, 191, 'sl', dp, { style:'font-size:12px' }); txt('bus [7:0]', 1228, 270, 'sl', dp, { style:'font-size:12px' });
+  triL('GateVector', 1064, 176); stub2('GateVector', 'M1064 167L1064 167', 1064, 162, 'middle', 'GateVector');
+  box('TABLEMUX', 1110, 239, 64, 20, ''); txt('x00 | x01', 1142, 253.5, 'sl', dp, { 'text-anchor':'middle', style:'font-size:12px' });
+  stub2('TableMUX', 'M1104 249L1110 249', 1102, 253, 'end', 'TableMUX');
+  onPart('REG'); txt('SP = R6, from SR1 OUT', 1050, 294, 'sl', dp, { style:'font-size:11.5px' });
+  box('USP', 1058, 330, 70, 36, ''); txt('Saved USP', 1093, 344, 'sl', dp, { 'text-anchor':'middle', style:'font-size:11.5px;font-weight:700' }); refs.vUSP = txt('', 1093, 360, 'cv', dp);
+  box('SSP', 1140, 330, 70, 36, ''); txt('Saved SSP', 1175, 344, 'sl', dp, { 'text-anchor':'middle', style:'font-size:11.5px;font-weight:700' }); refs.vSSP = txt('', 1175, 360, 'cv', dp);
+  box('SPINC', 1224, 336, 28, 22, '+1'); box('SPDEC', 1266, 336, 28, 22, '\u22121');
+  poly('SPMUX', [[1074, 398], [1300, 398], [1278, 424], [1096, 424]], 'SPMUX', 1187, 416);
+  stub2('SPMUX', 'M1196 437L1196 437', 1198, 441, 'start', '');
+  triL('GateSP', 1064, 446); stub2('GateSP', 'M1064 437L1064 437', 1064, 432, 'middle', 'GateSP');
+  onPart(null);
+  refs.addon = el('g', { style:'display:none' }, dp);
+  [...dp.childNodes].slice(before, -1).forEach(n => refs.addon.appendChild(n));
+
   onPart(null);
   refs.tags = el('g', { class:'tag' }, dp);
   refs.hover = el('g', { class:'hovg' }, dp);
@@ -816,7 +994,7 @@ function lights(st) {
   const field = (path, c, hi, lo) => { w(IR_FIELD_PATH[path], c); bits(hi, lo); };
 
   const pcToMar = !!s['LD.MAR'];
-  const busAddr = pcToMar || (s['LD.PC'] && s.PCMUX === 'BUS') || s.GatePC || s.GateMARMUX;
+  const busAddr = pcToMar || (s['LD.PC'] && s.PCMUX === 'BUS') || s.GatePC || s.GateMARMUX || s.GateSP || s['GatePC-1'] || s.GateVector;
   const busC = busAddr ? 'addr' : 'data';
   const usesAdder = (s.GateMARMUX && s.MARMUX === 'ADDER') || (s['LD.PC'] && s.PCMUX === 'ADDER');
   const usesBase = usesAdder && s.ADDR1MUX === 'BaseR';
@@ -834,7 +1012,7 @@ function lights(st) {
     w(['alu_out', 'alu_out2', 'sr1_tr', 'sr1_alu'], 'data'); comp('ALU', 'GateALU', 'REG');
     L.regR.add(i.sr1idx); tag(872, 330, i.sr1, 'data'); tag(820, 640, i.alu, 'data');
     const srHi = s.SR1MUX === 'IR[11:9]' ? 11 : 8;
-    L.stubs.set('SR1', { c:'sr', t:`SR1=${bin(i.sr1idx, 3)} (R${i.sr1idx})` }); bits(srHi, srHi - 2);
+    L.stubs.set('SR1', { c:'sr', t:`SR1=${bin(i.sr1idx, 3)} (R${i.sr1idx})` }); if (s.SR1MUX !== 'SP') bits(srHi, srHi - 2);
     L.stubs.set('ALUK', { c:'ctl', t:`ALUK=${s.ALUK}` });
     if (s.ALUK === 'ADD' || s.ALUK === 'AND') {
       w('sr2mux_out', 'data'); comp('SR2MUX'); tag(770, 516, i.op2, 'data');
@@ -843,7 +1021,26 @@ function lights(st) {
       else { w('sr2', 'data'); L.regR.add(i.sr2idx); tag(790, 330, i.sr2, 'data'); L.stubs.set('SR2', { c:'sr2', t:`SR2=${bin(ir & 7, 3)} (R${ir & 7})` }); bits(2, 0); }
     }
   }
-  const busDriven = s.GatePC || s.GateMDR || s.GateALU || s.GateMARMUX;
+  // newer LC-3: the stack parts (Figure C.8)
+  const spIn = () => { w(['sp_tr', 'sp_in'], 'addr'); comp('REG'); L.regR.add(6); L.stubs.set('SR1', { c:'sr', t:'SR1=110 (R6)' }); tag(960, 300, i.sr1, 'addr'); };
+  if (s.GateSP) {
+    w(['spmux_out', 'sp_gate'], 'addr'); comp('SPMUX', 'GateSP');
+    const src = { 'SP+1':[['sp_inc', 'inc_mux2'], 'SPINC'], 'SP-1':[['sp_dec', 'dec_mux'], 'SPDEC'], 'Saved SSP':[['ssp_mux'], 'SSP'], 'Saved USP':[['usp_mux'], 'USP'] }[s.SPMUX];
+    w(src[0], 'addr'); comp(src[1]);
+    if (s.SPMUX === 'SP+1' || s.SPMUX === 'SP-1') spIn();
+    L.stubs.set('SPMUX', { c:'ctl', t:`SPMUX=${s.SPMUX.replace('-', '\u2212')}` });
+    tag(1130, 446, i.sp, 'addr');
+  }
+  if (s['LD.SavedUSP']) { spIn(); w('sp_usp', 'addr'); L.loaded.add('USP'); }
+  if (s['LD.SavedSSP']) { spIn(); w('sp_ssp', 'addr'); L.loaded.add('SSP'); }
+  if (s.GatePSR) { w(['psr_out', 'psr_gate'], 'data'); comp('PSR', 'GatePSR'); }
+  if (s['GatePC-1']) { w(['pc_out', 'pc_h', 'pc_m1', 'pcm1_up', 'pcm1_up2'], 'addr'); comp('PC', 'DEC', 'GatePCm1'); }
+  if (s.GateVector) { w(['table_out', 'vector_out', 'tv_gate'], 'addr'); comp('TABLE', 'VECTOR', 'GateVector'); }
+  if (s.TableMUX) { w('tmux_out', 'addr'); comp('TABLEMUX'); L.loaded.add('TABLE'); L.stubs.set('TableMUX', { c:'ctl', t:`TableMUX=${s.TableMUX}` }); }
+  if (s['LD.Vector']) { w('bus_vec', busC); L.loaded.add('VECTOR'); }
+  if (s['LD.Priv'] || s['LD.Priority']) { L.loaded.add('PSR'); w(s.PSRMUX === 'BUS' ? 'bus_psr' : 'set_priv', s.PSRMUX === 'BUS' ? 'data' : 'ctl'); }
+
+  const busDriven = s.GatePC || s.GateMDR || s.GateALU || s.GateMARMUX || s.GateSP || s.GatePSR || s['GatePC-1'] || s.GateVector;
   if (busDriven) { const lbl = `${h(i.bus)} ${busC === 'addr' ? 'ADDRESS' : 'DATA'}`; L.busColor = busC; tag(690, 30, lbl, busC); tag(690, 718, lbl, busC); }
 
   // the adder
@@ -877,10 +1074,12 @@ function lights(st) {
   if (s['LD.REG']) {
     w('reg_in', busC); comp('REG'); L.regW = i.dridx;
     if (s.DRMUX === 'R7') L.stubs.set('DR', { c:'dr', t:'DR=111 (R7)' });
+    else if (s.DRMUX === 'SP') L.stubs.set('DR', { c:'dr', t:'DR=110 (R6)' });
     else { L.stubs.set('DR', { c:'dr', t:`DR=${bin((ir >> 9) & 7, 3)} (R${(ir >> 9) & 7})` }); bits(11, 9); }
   }
   if (s['LD.MDR'] && !s['MIO.EN']) { w('bus_mdr', 'data'); L.loaded.add('MDR'); }
-  if (s['LD.CC']) { w(['bus_logic', 'logic_nzp'], 'data'); comp('LOGIC'); L.loaded.add('N'); L.loaded.add('Z'); L.loaded.add('P'); }
+  if (s['LD.CC'] && s.PSRMUX === 'BUS') { L.loaded.add('N'); L.loaded.add('Z'); L.loaded.add('P'); }      // N, Z, P are PSR[2:0]
+  else if (s['LD.CC']) { w(['bus_logic', 'logic_nzp'], 'data'); comp('LOGIC'); L.loaded.add('N'); L.loaded.add('Z'); L.loaded.add('P'); }
   if (s['MIO.EN']) {
     comp('MAR'); w('mar_mem', 'addr');
     if (s['R.W'] === 'RD') { comp('MEM'); w('mem_mdr', 'data'); L.loaded.add('MDR'); tag(182, 850, i.memData, 'data'); }
@@ -922,7 +1121,7 @@ function decode(w) {
       if ((w >> 11) & 1) { add(11, 11, 'JSR', 'flag', '= 1, state 4 goes to 21', 'ctl'); off(10, 'PCoffset11', 'off11', 'SEXT, ADDR2MUX, then the adder'); }
       else { add(11, 11, 'JSRR', 'flag', '= 0, state 4 goes to 20', 'ctl'); un(10, 9); reg68('BaseR', 'SR1 OUT, ADDR1MUX, then the adder'); un(5, 0); }
       break;
-    case 15: un(11, 8); add(7, 0, 'trapvect8', 'off', `= x${(w & 255).toString(16).toUpperCase().padStart(2, '0')}, ZEXT, MARMUX, then MAR`, 'trap'); break;
+    case 15: un(11, 8); add(7, 0, 'trapvect8', 'off', `= x${(w & 255).toString(16).toUpperCase().padStart(2, '0')}, ZEXT, MARMUX, then ${newer ? 'Vector (state 47)' : 'MAR'}`, 'trap'); break;
     default: add(11, 0, op === 8 ? 'unused' : 'reserved', 'none', 'unused');
   }
   return f;
@@ -938,7 +1137,7 @@ const $ = id => document.getElementById(id);
 let init = initMachine(), word = assemble('ADD R3, R1, R2'), trace, idx = -1, sub = 0, extraAddrs = new Set();
 const acvOn = false;             // ACV states stay hidden in this version
 let used = { parts:new Set(), wires:new Set() };
-let lit = null, instrBad = false, errTimer = null, notice = '', traceAddrs = new Set();
+let lit = null, instrBad = false, errTimer = null, notice = '', traceAddrs = new Set(), stackAddrs = new Set();
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function rebuild(keep) {
@@ -946,6 +1145,8 @@ function rebuild(keep) {
   traceAddrs = new Set([trace.start.PC]);
   used = usedParts(trace);
   trace.steps.forEach(s => { traceAddrs.add(s.a.PC); if (s.sig['MIO.EN']) traceAddrs.add(s.b.MAR); });
+  // Stack rows: where TRAP pushes (states 41, 52) and RTI pops (states 36, 40), wherever R6 points.
+  stackAddrs = new Set(newer ? trace.steps.filter(s => ['41', '52', '36', '40'].includes(s.def.label)).map(s => s.b.MAR) : []);
   idx = keep ? Math.min(idx, trace.steps.length - 1) : -1;
   if (!keep) sub = 0;
   renderInstr(); render();
@@ -1046,6 +1247,10 @@ function render() {
   refs.hover.innerHTML = ''; hoverStub = null; unpin();
   m.R.forEach((v, k) => { const r = refs.rr[k], t = refs.rv[k]; t.textContent = `R${k} ${h(v)}`; t.style.fontWeight = ''; r.style.fill = 'transparent'; r.style.stroke = ''; r.style.strokeWidth = ''; });
   ['N', 'Z', 'P'].forEach(c => { refs['v' + c].textContent = c + m[c]; refs['v' + c].style.fontSize = '11.5px'; });
+  if (newer) {
+    refs.vPSR.textContent = h(psrOf(m)); refs.vPriv.textContent = m.priv ? 'user' : 'supervisor';
+    refs.vSSP.textContent = h(m.SSP); refs.vUSP.textContent = h(m.USP); refs.vTable.textContent = h8(m.Table); refs.vVector.textContent = h8(m.Vector);
+  }
   refs.vCTL.textContent = st ? `State ${st.def.label}` + ([32, 0, 22].includes(st.id) && st.ir >>> 12 === 0 ? `  ·  BEN=${m.BEN}` : '') : 'ready';
   // clear
   Object.keys(refs).filter(k => k.startsWith('c_')).forEach(k => refs[k].classList.remove('active', 'loaded'));
@@ -1096,6 +1301,9 @@ function showSignalsOnDiagram(st) {
   const addrUsed = (s.GateMARMUX && s.MARMUX === 'ADDER') || (s['LD.PC'] && s.PCMUX === 'ADDER');
   if (s.GateMARMUX) on('MARMUX', s.MARMUX);
   if (s['LD.PC']) on('PCMUX', s.PCMUX);
+  ['GatePC-1', 'GatePSR', 'GateVector', 'GateSP'].forEach(k => { if (s[k]) on(k, `${refs.stubs[k].label}=1`); });
+  if (s.SPMUX) on('SPMUX', `SPMUX=${s.SPMUX.replace('-', '\u2212')}`);
+  if (s.TableMUX) on('TableMUX', `TableMUX=${s.TableMUX}`);
   if (addrUsed) { on('ADDR1MUX', s.ADDR1MUX); on('ADDR2MUX', s.ADDR2MUX); }
 }
 function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
@@ -1103,7 +1311,9 @@ function renderPanel(st) {
   if (!st) {
     $('stnum').textContent = 'Ready'; $('stcnt').textContent = `${trace.steps.length} clock cycles for this instruction`;
     $('rtl').textContent = ''; $('rtlv').textContent = '';
-    $('say').textContent = (notice ? notice + ' ' : '') + 'Press Step (or the right arrow key). The instruction is sitting in memory at the address in PC.';
+    const rtiNote = newer && (word >>> 12) === 8 && !trace.start.priv
+      ? ` RTI runs at the end of a service routine, in supervisor mode (PSR[15] = 0). In this example, R6 (${h(trace.start.R[6])}) points to the supervisor stack, which holds the return address and the user program's PSR.` : '';
+    $('say').textContent = (notice ? notice + ' ' : '') + 'Press Step (or the right arrow key). The instruction is sitting in memory at the address in PC.' + rtiNote;
     $('chg').innerHTML = '<div class="chg none">Nothing yet.</div>';
     $('barRtl').textContent = 'Ready'; return;
   }
@@ -1159,6 +1369,10 @@ function renderRegs(st, m) {
   ['PC', 'IR', 'MAR', 'MDR'].forEach(r => { const i = $('reg' + r); i.value = h(m[r]); i.classList.toggle('chg-now', ch.has(r)); });
   m.R.forEach((v, k) => { const i = $('regR' + k); i.value = h(v); i.classList.toggle('chg-now', ch.has('R' + k)); });
   document.querySelectorAll('input[name=cc]').forEach(r => { r.checked = !!m[r.value]; });
+  if (newer) [['PSR', psrOf(m)], ['SSP', m.SSP], ['USP', m.USP]].forEach(([n, v]) => {
+    const i = $('reg' + n); if (document.activeElement !== i) i.value = h(v);
+    i.classList.toggle('chg-now', ch.has(n === 'PSR' ? 'PSR' : 'Saved_' + n));
+  });
 }
 function parseVal(s, hexOnly) {
   const t = s.trim().toUpperCase();
@@ -1170,7 +1384,17 @@ function parseVal(s, hexOnly) {
   return null;
 }
 const BADVAL = 'Use hex like x1234 or decimal like #5.';
-function restarted(what) { notice = `You changed ${what}, so the instruction restarted.`; rebuild(); }
+function restarted(what) { autoEx = false; notice = `You changed ${what}, so the instruction restarted.`; rebuild(); }
+function editStack(n) {
+  const i = $('reg' + n), v = parseVal(i.value);
+  $('regmsg').textContent = v === null ? BADVAL : '';
+  if (v === null) { render(); return; }
+  if (n === 'PSR') { const cc = v & 7;
+    if (cc !== 4 && cc !== 2 && cc !== 1) { $('regmsg').textContent = 'PSR[2:0] must be exactly one of N, Z, P (100, 010, or 001).'; render(); return; }
+    init.priv = (v >> 15) & 1; init.prio = (v >> 8) & 7; init.N = cc >> 2; init.Z = (cc >> 1) & 1; init.P = cc & 1; }
+  else init[n] = v;
+  restarted(n === 'PSR' ? 'the PSR' : 'Saved ' + n);
+}
 function editReg(n, i) {
   const v = parseVal(i.value);
   $('regmsg').textContent = v === null ? BADVAL : '';
@@ -1180,10 +1404,11 @@ function editReg(n, i) {
   restarted(n);
 }
 const memNotes = () => ({ 0x0020:'GETC', 0x0021:'OUT', 0x0022:'PUTS', 0x0023:'IN', 0x0024:'PUTSP', 0x0025:'HALT' });
+const stackNote = a => newer && (stackAddrs.has(a) || (a < trace.start.SSP && a >= trace.start.SSP - 8)) ? 'supervisor stack' : '';
 let memSig = '', memRows = new Map();
 function renderMem(st, m) {
   const notes = memNotes(), list = [...new Set([...m.mem.keys(), ...extraAddrs, ...traceAddrs])].sort((a, b) => a - b);
-  const sig = list.join() + '|' + trace.start.PC, t = $('mem');
+  const sig = list.join() + '|' + trace.start.PC + '|' + newer + '|' + [...stackAddrs].join(), t = $('mem');
   if (sig !== memSig) {                     // rows stay put from cycle to cycle
     memSig = sig; t.innerHTML = ''; memRows = new Map();
     list.forEach(a => {
@@ -1199,7 +1424,7 @@ function renderMem(st, m) {
         i.value = h(v); init.mem.set(a, v); restarted('M[' + h(a) + ']');
       };
       c2.appendChild(i);
-      const c3 = document.createElement('td'); c3.className = 'note'; c3.textContent = a === trace.start.PC ? 'this instruction' : notes[a] ? 'vector: ' + notes[a] : '';
+      const c3 = document.createElement('td'); c3.className = 'note'; c3.textContent = a === trace.start.PC ? 'this instruction' : notes[a] ? 'vector: ' + notes[a] : stackNote(a);
       r.append(c1, c2, c3); t.appendChild(r);
       memRows.set(a, { r, i });
     });
@@ -1216,13 +1441,13 @@ function renderMem(st, m) {
 function renderSignals(st) {
   if (!$('optDetail').checked) return;
   const s = st ? st.sig : {};
-  $('sig').innerHTML = SIGNAMES.map(n => {
+  $('sig').innerHTML = (newer ? SIGNAMES.concat(SIGNAMES2) : SIGNAMES).map(n => {
     let v = s[n], cls = 'off', text = '–';
     if (SEL_ENC[n]) {
       if (v !== undefined) { text = `${v} (${SEL_ENC[n][v]})`; cls = 'on'; }
     } else if (n === 'MIO.EN') {
       text = v ? 'YES (1)' : 'NO (0)'; cls = v !== undefined ? 'on' : 'off';
-    } else if (['LD.MAR', 'LD.MDR', 'LD.IR', 'LD.BEN', 'LD.REG', 'LD.CC', 'LD.PC', 'GatePC', 'GateMDR', 'GateALU', 'GateMARMUX'].includes(n)) {
+    } else if (/^(LD\.|Gate)/.test(n)) {
       text = v ? '1' : '0'; cls = v ? 'on' : 'off';
     }
     return `<tr class="${cls}"><td>${n}</td><td>${text}</td></tr>`;
@@ -1231,7 +1456,7 @@ function renderSignals(st) {
 
 /* ===== FSM map ===== */
 const FX = k => 12 + k * 72, FW = 66;
-const FN = {
+const FN0 = {
   18:[300,8], 33:[420,8], 28:[540,8], 30:[660,8],
   1:[FX(0),150], 5:[FX(1),150], 9:[FX(2),150], 14:[FX(3),150], 2:[FX(4),150], 6:[FX(5),150], 10:[FX(6),150], 11:[FX(7),150], 7:[FX(8),150], 3:[FX(9),150],
   0:[FX(10),150], 12:[FX(11),150], 4:[FX(12.5),150], 15:[FX(14),150],
@@ -1239,14 +1464,32 @@ const FN = {
   22:[FX(10),205], 21:[FX(12),205], 20:[FX(13),205], T28:[FX(14),205], T30:[FX(14),260],
   35:[FX(4.5),370], 25:[FX(4.5),425], 27:[FX(4.5),480], 23:[FX(8.5),370], 16:[FX(8.5),425],
 };
-const FT = { 18:'MAR<-PC, PC<-PC+1', 33:'[ACV]', 28:'MDR<-M', 30:'IR<-MDR', 1:'DR<-SR1+OP2', 5:'DR<-SR1&OP2', 9:'DR<-NOT(SR)', 14:'DR<-PC+off9', 2:'MAR<-PC+off9', 6:'MAR<-B+off6', 10:'MAR<-PC+off9', 11:'MAR<-PC+off9', 7:'MAR<-B+off6', 3:'MAR<-PC+off9',
+const FT0 = { 18:'MAR<-PC, PC<-PC+1', 33:'[ACV]', 28:'MDR<-M', 30:'IR<-MDR', 1:'DR<-SR1+OP2', 5:'DR<-SR1&OP2', 9:'DR<-NOT(SR)', 14:'DR<-PC+off9', 2:'MAR<-PC+off9', 6:'MAR<-B+off6', 10:'MAR<-PC+off9', 11:'MAR<-PC+off9', 7:'MAR<-B+off6', 3:'MAR<-PC+off9',
   0:'[BEN]', 12:'PC<-BaseR', 4:'[IR[11]]', 15:'MAR<-ZEXT', 17:'[ACV]', 24:'MDR<-M[MAR]', 26:'MAR<-MDR', 19:'[ACV]', 29:'MDR<-M[MAR]', 31:'MAR<-MDR', 22:'PC<-PC+off9', 21:'R7<-PC...off11', 20:'R7<-PC...BaseR', T28:'MDR<-M, R7<-PC', T30:'PC<-MDR', 35:'[ACV]', 25:'MDR<-M[MAR]', 27:'DR<-MDR', 23:'MDR<-SR', 16:'M[MAR]<-MDR' };
-const FOP = { 1:'ADD', 5:'AND', 9:'NOT', 14:'LEA', 2:'LD', 6:'LDR', 10:'LDI', 11:'STI', 7:'STR', 3:'ST', 0:'BR', 12:'JMP', 4:'JSR', 15:'TRAP' };
-const FEDGES = [[18,33],[33,28],[28,30],[0,22],[4,21],[4,20],[15,'T28'],['T28','T30'],[10,17],[17,24],[24,26],[11,19],[19,29],[29,31],[2,35],[6,35],[26,35],[35,25],[25,27],[3,23],[7,23],[31,23],[23,16]];
+const FOP0 = { 1:'ADD', 5:'AND', 9:'NOT', 14:'LEA', 2:'LD', 6:'LDR', 10:'LDI', 11:'STI', 7:'STR', 3:'ST', 0:'BR', 12:'JMP', 4:'JSR', 15:'TRAP' };
+const FEDGES0 = [[18,33],[33,28],[28,30],[0,22],[4,21],[4,20],[15,'T28'],['T28','T30'],[10,17],[17,24],[24,26],[11,19],[19,29],[29,31],[2,35],[6,35],[26,35],[35,25],[25,27],[3,23],[7,23],[31,23],[23,16]];
+/* Newer LC-3: TRAP and RTI states from Figure C.7, in two columns at the right. */
+const FN1 = (() => { const f = { ...FN0 }; delete f[15]; delete f.T28; delete f.T30; return Object.assign(f, {
+  N15:[FX(14),150], 47:[FX(14),205], 45:[FX(12.7),290], 37:[FX(14),260], 41:[FX(14),315], 43:[FX(14),370], 46:[FX(14),425], 52:[FX(14),480], 54:[FX(14),535], 53:[FX(14),590], 55:[FX(14),645],
+  N8:[FX(15),150], 44:[FX(16),205], 36:[FX(15),205], 38:[FX(15),260], 39:[FX(15),315], 40:[FX(15),370], 42:[FX(15),425], 34:[FX(15),480], 51:[FX(15),535], 59:[FX(16),535] }); })();
+const FT1 = { ...FT0, N15:'MDR<-PSR, PC+1', 47:'Vector<-IR[7:0]', 45:'SP<-Saved_SSP', 37:'MAR, SP<-SP-1', 41:'Write', 43:'MDR<-PC-1', 46:'MAR, SP<-SP-1', 52:'Write',
+  54:"MAR<-Table'Vector", 53:'MDR<-M', 55:'PC<-MDR', N8:'MAR<-SP', 44:'exception', 36:'MDR<-M', 38:'PC<-MDR', 39:'MAR, SP<-SP+1', 40:'MDR<-M', 42:'PSR<-MDR', 34:'SP<-SP+1', 51:'Nothing', 59:'SP<-Saved_USP' };
+const FOP1 = (() => { const f = { ...FOP0 }; delete f[15]; return Object.assign(f, { N15:'TRAP', N8:'RTI' }); })();
+const FEDGES1 = FEDGES0.filter(([a]) => a !== 15 && a !== 'T28').concat([['N15',47],[47,45],[47,37],[45,37],[37,41],[41,43],[43,46],[46,52],[52,54],[54,53],[53,55],
+  ['N8',36],['N8',44],[36,38],[38,39],[39,40],[40,42],[42,34],[34,51],[34,59]]);
+const FEDGE_D = { '47-45':'M1035 247L968 290', '45-37':'M992 306L1020 292', 'N8-44':'M1158 171L1190 205' };
+let FN = FN0, FT = FT0, FOP = FOP0, FEDGES = FEDGES0;
 const fsmRefs = { nodes:{}, edges:{} };
+function rebuildFsm() {
+  FN = newer ? FN1 : FN0; FT = newer ? FT1 : FT0; FOP = newer ? FOP1 : FOP0; FEDGES = newer ? FEDGES1 : FEDGES0;
+  FSM_VB[2] = newer ? 1240 : 1100; FSM_VB[3] = newer ? 700 : 532;
+  $('fsm').innerHTML = ''; fsmRefs.nodes = {}; fsmRefs.edges = {};
+  $('fsm').setAttribute('viewBox', FSM_VB.join(' ')); fsmVB = FSM_VB.slice();
+  buildFsm();
+}
 function buildFsm() {
   const g = $('fsm'), bx = id => { const [x, y] = FN[id]; return { x, y, cx:x + FW / 2, b:y + 42, w:(+id === 18 ? 96 : FW) }; };
-  FN[18][0] = 290;
+  FN0[18][0] = 290;
   const defs = el('defs', {}, g);
   [['fa', '#9a9aa5'], ['fb', COLORS.data]].forEach(([id, fill]) => {
     const m = el('marker', { id, viewBox:'0 0 10 10', refX:9, refY:5, markerWidth:8, markerHeight:8, orient:'auto', markerUnits:'userSpaceOnUse' }, defs);
@@ -1255,7 +1498,8 @@ function buildFsm() {
   const edge = (a, b, d) => { const p = el('path', { d, class:'fe', 'marker-end':'url(#fa)' }, g); fsmRefs.edges[a + '-' + b] = p; };
   FEDGES.forEach(([a, b]) => {
     const A = bx(a), B = bx(b);
-    if (A.y === B.y) edge(a, b, `M${A.x + A.w} ${A.y + 21}L${B.x} ${B.y + 21}`);
+    if (FEDGE_D[a + '-' + b]) edge(a, b, FEDGE_D[a + '-' + b]);
+    else if (A.y === B.y) edge(a, b, `M${A.x + A.w} ${A.y + 21}L${B.x} ${B.y + 21}`);
     else edge(a, b, `M${A.x + A.w / 2} ${A.b}L${B.x + B.w / 2} ${B.y}`);
   });
   edge(30, 32, `M${FN[30][0] + 32} 50L${FN[30][0] + 32} 62`);
@@ -1434,6 +1678,30 @@ const INFO = {
   CONTROL:{ n:'Control unit', t:'The finite state machine. Each cycle it reads IR (and N, Z, P) and sets every control signal, like LD.PC or GateMDR. Its states are shown below the datapath.' },
   IO:{ n:'Input and output device registers', t:'Keyboard (KBDR, KBSR) and display (DDR, DSR). Programs reach them like memory, with an address, through MAR and MDR. No instruction in this applet uses them.' },
 };
+/* Parts of the newer LC-3 (Figure C.8), and the text that changes in that mode. */
+Object.assign(INFO, {
+  DEC:{ n:'\u22121 box', t:'Subtracts 1 from the PC. GatePC\u22121 puts PC \u2212 1 on the bus. TRAP uses it in state 43 to push the return address.' },
+  GatePCm1:{ n:'GatePC\u22121 (tri-state gate)', t:'A switch between the \u22121 box and the bus. When GatePC\u22121 = 1, PC \u2212 1 goes onto the bus.' },
+  PSR:{ n:'PSR (processor status register)', t:'PSR[15] is the privilege mode (1 = user, 0 = supervisor). PSR[10:8] is the priority. PSR[2:0] are the condition codes N, Z, P. TRAP pushes it on the supervisor stack, and RTI pops it back.' },
+  GatePSR:{ n:'GatePSR (tri-state gate)', t:'A switch between the PSR and the bus. When GatePSR = 1, the PSR goes onto the bus (on its way to MDR, to be pushed).' },
+  TABLE:{ n:'Table register', t:'The high 8 bits of the address in the table: x00 for the trap vector table (x0000 to x00FF), x01 for the interrupt and exception table (x0100 to x01FF).' },
+  TABLEMUX:{ n:'TableMUX', t:'Chooses x00 (TRAP) or x01 (interrupts and exceptions) for the Table register.' },
+  VECTOR:{ n:'Vector register', t:'The low 8 bits of the address in the table. For TRAP it is trapvect8. Table\'Vector (the two side by side) is the address that holds the starting address of the service routine.' },
+  GateVector:{ n:'GateVector (tri-state gate)', t:'A switch between Table\'Vector and the bus. When GateVector = 1, the 16-bit address Table\'Vector goes onto the bus.' },
+  USP:{ n:'Saved USP', t:'Keeps the user stack pointer while the machine is in supervisor mode. TRAP saves R6 here (state 45), and RTI puts it back in R6 (state 59).' },
+  SSP:{ n:'Saved SSP', t:'Keeps the supervisor stack pointer while the machine is in user mode. TRAP loads R6 from here (state 45), and RTI saves R6 here (state 59).' },
+  SPINC:{ n:'+1 box for the stack pointer', t:'Adds 1 to SP (R6, from SR1 OUT). RTI uses it to pop.' },
+  SPDEC:{ n:'\u22121 box for the stack pointer', t:'Subtracts 1 from SP (R6, from SR1 OUT). TRAP uses it to push.' },
+  SPMUX:{ n:'SPMUX', t:'Chooses the new stack pointer: SP + 1, SP \u2212 1, Saved SSP, or Saved USP. The choice goes through GateSP onto the bus, and then into R6 (DRMUX = SP).' },
+  GateSP:{ n:'GateSP (tri-state gate)', t:'A switch between SPMUX and the bus. When GateSP = 1, the new stack pointer goes onto the bus.' },
+});
+const INFO_NEWER = {
+  PCMUX:'A multiplexer (a switch) that chooses the new value for PC: PC + 1 (the usual case), the address adder (branches and jumps), or the bus (TRAP and RTI).',
+  MARMUX:'A multiplexer that chooses which address goes toward the bus: the address adder output, or the zero-extended trap vector (for TRAP, on its way to the Vector register).',
+  ZEXT:'Puts eight 0s in front of trapvect8 (IR[7:0]). In the newer LC-3, TRAP sends it over the bus into the Vector register (state 47).',
+  REG:'Eight 16-bit registers. In one cycle it can read two registers (SR1 OUT and SR2 OUT) and write one register (DR) with the value on the bus. R6 is the stack pointer (SP): SR1MUX = SP reads R6, and DRMUX = SP writes R6.',
+};
+const infoText = p => (newer && INFO_NEWER[p]) || INFO[p].t;
 /* Which instructions use each part (computed from the same traces, so it cannot drift). */
 const USE_SAMPLES = [['ADD', 'register', 'ADD R3, R1, R2'], ['ADD', '#imm5', 'ADD R3, R1, #5'], ['AND', 'register', 'AND R3, R1, R2'], ['AND', '#imm5', 'AND R3, R1, #5'],
   ['NOT', '', 'NOT R3, R1'], ['LEA', '', 'LEA R3, #2'], ['LD', '', 'LD R3, #2'], ['LDI', '', 'LDI R1, #1'], ['LDR', '', 'LDR R3, R0, #4'],
@@ -1442,9 +1710,10 @@ const USE_SAMPLES = [['ADD', 'register', 'ADD R3, R1, R2'], ['ADD', '#imm5', 'AD
 let useFetch = null, useExec = null;
 function buildUse() {
   useFetch = new Set(); useExec = {};
-  const names = [...new Set(USE_SAMPLES.map(s => s[0]))];
-  USE_SAMPLES.forEach(([nm, variant, src]) => {
-    const tr = buildTrace(initMachine(), assemble(src), false);
+  const samples = newer ? USE_SAMPLES.concat([['RTI', '', 'RTI']]) : USE_SAMPLES;
+  const names = [...new Set(samples.map(s => s[0]))];
+  samples.forEach(([nm, variant, src]) => {
+    const tr = buildTrace(exampleFor(assemble(src)), assemble(src), false);
     const k = tr.steps.findIndex(s => s.id === 32) + 1;          // after decode
     usedParts({ steps:tr.steps.slice(0, k) }).parts.forEach(p => useFetch.add(p));
     usedParts(tr, k).parts.forEach(p => { (useExec[p] = useExec[p] || {}); (useExec[p][nm] = useExec[p][nm] || []).push(variant); });
@@ -1455,7 +1724,7 @@ function useText(p) {
   if (!useFetch) buildUse();
   const names = useExec.__names, ex = useExec[p] || {};
   const all = names.length, list = names.filter(n => ex[n]).map(n => {
-    const vs = USE_SAMPLES.filter(s => s[0] === n).map(s => s[1]);
+    const vs = USE_SAMPLES.concat([['RTI', '', 'RTI']]).filter(s => s[0] === n).map(s => s[1]);
     return ex[n].length < vs.length ? `${n} (${ex[n].join(', ')} only)` : n;
   });
   const listS = list.length === all ? 'every instruction' : list.join(', ');
@@ -1472,7 +1741,7 @@ function showCard(p) {
   cardPart = p;
   shapeEls(p).forEach(e => e.classList.add('picked'));
   $('dpcardT').textContent = INFO[p].n;
-  $('dpcardP').textContent = document.body.classList.contains('side') ? INFO[p].t.replace('below the datapath', 'beside the datapath') : INFO[p].t;
+  $('dpcardP').textContent = document.body.classList.contains('side') ? infoText(p).replace('below the datapath', 'beside the datapath') : infoText(p);
   $('dpcardU').textContent = useText(p);
   $('dpcardZoom').hidden = p === 'BUS';
   $('dpcard').hidden = false;
@@ -1630,11 +1899,25 @@ function flowsOf(st) {
           `The offset comes from IR. SEXT makes it 16 bits: ${h(i.addr2)}. ADDR2MUX picks it.`),
     S(['adder_tr', 'addr1_out', 'addr2_out'], ['ADDER', 'ADDR1MUX', 'ADDR2MUX'], `The adder adds them: ${h(i.addr1)} + ${h(i.addr2)} = ${h(i.adder)}.`),
   );
-  const mem = [], bus = [], pc = [], cc = [];
+  const mem = [], sv = [], bus = [], pc = [], cc = [], other = [];
+  const spRead = S(['sp_tr', 'sp_in'], ['REG'], `The register file reads SP = R6 = ${h(i.sr1)}. It comes out on SR1 OUT and goes to the stack parts.`, solo);
+  if (s['LD.SavedUSP'] || s['LD.SavedSSP']) {
+    const u = s['LD.SavedUSP'];
+    sv.push(spRead, S([u ? 'sp_usp' : 'sp_ssp'], [u ? 'USP' : 'SSP'], `Saved ${u ? 'USP' : 'SSP'} takes it: Saved_${u ? 'USP' : 'SSP'} \u2190 ${h(i.sr1)}.`));
+  }
   if (s['MIO.EN']) mem.push(s['R.W'] === 'RD'
     ? S(['mar_mem', 'mem_mdr'], ['MAR', 'MEM', 'MDR'], `Memory reads the address in MAR (${h(st.b.MAR)}). MDR gets ${h(i.memData)}.`)
     : S(['mar_mem', 'mdr_mem'], ['MAR', 'MDR', 'MEM'], `Memory writes MDR (${h(st.b.MDR)}) to the address in MAR (${h(st.b.MAR)}).`));
-  if (s.GatePC || s.GateMDR || s.GateALU || s.GateMARMUX) {
+  if (s.GatePC || s.GateMDR || s.GateALU || s.GateMARMUX || s.GateSP || s.GatePSR || s['GatePC-1'] || s.GateVector) {
+    if (s.GateSP) {
+      const src = { 'SP+1':[['sp_inc', 'inc_mux2'], 'SPINC', `The +1 box adds 1: ${h(i.sr1)} + 1 = ${h(i.sp)}.`], 'SP-1':[['sp_dec', 'dec_mux'], 'SPDEC', `The \u22121 box subtracts 1: ${h(i.sr1)} \u2212 1 = ${h(i.sp)}.`],
+        'Saved SSP':[['ssp_mux'], 'SSP', `Saved SSP holds ${h(i.sp)}.`], 'Saved USP':[['usp_mux'], 'USP', `Saved USP holds ${h(i.sp)}.`] }[s.SPMUX];
+      if (s.SPMUX === 'SP+1' || s.SPMUX === 'SP-1') bus.push(spRead);
+      bus.push(S(src[0], [src[1]], src[2]), S(['spmux_out', 'sp_gate'], ['SPMUX', 'GateSP'], `SPMUX picks it, and it goes onto the bus through GateSP.`));
+    }
+    if (s.GatePSR) bus.push(S(['psr_out', 'psr_gate'], ['PSR', 'GatePSR'], `The PSR (${h(i.psr)}) goes onto the bus through GatePSR.`));
+    if (s['GatePC-1']) bus.push(S(['pc_out', 'pc_h', 'pc_m1', 'pcm1_up', 'pcm1_up2'], ['PC', 'DEC', 'GatePCm1'], `The \u22121 box subtracts 1 from the PC: ${h(st.b.PC)} \u2212 1 = ${h(i.pcm1)}. It goes onto the bus through GatePC\u22121.`));
+    if (s.GateVector) bus.push(S(['table_out', 'vector_out', 'tv_gate'], ['TABLE', 'VECTOR', 'GateVector'], `Table (${h8(st.b.Table)}) and Vector (${h8(st.b.Vector)}) side by side make ${h(i.tv)}. It goes onto the bus through GateVector.`));
     if (s.GatePC) bus.push(S(['pc_out', 'pc_up', 'pc_up2'], ['PC', 'GatePC'], `The PC value (${h(i.bus)}) goes onto the bus through GatePC.`));
     if (s.GateMDR) bus.push(S(['mdr_up', 'mdr_up2'], ['MDR', 'GateMDR'], `MDR (${h(i.bus)}) goes onto the bus through GateMDR.`));
     if (s.GateMARMUX) {
@@ -1665,11 +1948,15 @@ function flowsOf(st) {
       : S(['reg_in'], ['REG'], `R${i.dridx} takes the value from the bus: R${i.dridx} ← ${v}.`, solo));
     if (s['LD.MDR'] && !s['MIO.EN']) bus.push(S(['bus_mdr'], ['MDR'], `MDR takes the value from the bus: MDR ← ${v}.`));
     if (s['LD.PC'] && s.PCMUX === 'BUS') bus.push(S(['bus_pcmux', 'mux_pc'], ['PCMUX', 'PC'], `PCMUX picks the bus, and the PC takes the value: PC ← ${v}.`));
+    if (s['LD.Vector']) bus.push(S(['bus_vec'], ['VECTOR'], `Vector takes bits [7:0] from the bus: Vector ← ${h8(i.bus)}.`));
+    if (s.PSRMUX === 'BUS') bus.push(S(['bus_psr'], ['PSR', 'N', 'Z', 'P'], `The PSR takes the value from the bus: PSR ← ${v}. This also sets N, Z, P (PSR[2:0]).`));
   }
+  if (s.TableMUX) other.push(S(['tmux_out'], ['TABLEMUX', 'TABLE'], `TableMUX picks ${s.TableMUX}, so Table ← ${s.TableMUX}.`));
+  if (s['LD.Priv'] && s.PSRMUX !== 'BUS') other.push(S(['set_priv'], ['PSR'], 'Set.Priv = 0, so PSR[15] ← 0: supervisor mode.'));
   if (s['LD.PC'] && s.PCMUX === 'PC+1') pc.push(S(['pc_out', 'pc_h', 'inc_in', 'inc_mux', 'mux_pc'], ['PC', 'INC', 'PCMUX'], `PC ← PC + 1 = ${h(i.pc1)}. The +1 box adds 1, and PCMUX picks it.`));
   if (s['LD.PC'] && s.PCMUX === 'ADDER') pc.push(...adder(), S(['adder_pcmux', 'mux_pc'], ['PCMUX', 'PC'], `PCMUX picks the adder output, and the PC takes it: PC ← ${h(i.pcmux)}.`));
-  if (s['LD.CC']) cc.push(S(['bus_logic', 'logic_nzp'], ['LOGIC', 'N', 'Z', 'P'], `LD.CC = 1, so LOGIC checks the bus value (${h(i.bus)}) and sets the condition codes. It is ${SIGN[st.cc]}, so ${st.cc} = 1.`));
-  return [mem, bus, pc, cc].filter(f => f.length);
+  if (s['LD.CC'] && s.PSRMUX !== 'BUS') cc.push(S(['bus_logic', 'logic_nzp'], ['LOGIC', 'N', 'Z', 'P'], `LD.CC = 1, so LOGIC checks the bus value (${h(i.bus)}) and sets the condition codes. It is ${SIGN[st.cc]}, so ${st.cc} = 1.`));
+  return [mem, sv, bus, pc, cc, other].filter(f => f.length);
 }
 /* Is a value tag on (or right next to) one of these wires? */
 function tagNear(t, wires) {
@@ -1795,8 +2082,26 @@ function setInstr(src, quiet) {
   word = w; instrBad = false;
   $('instr').classList.remove('bad'); $('top').classList.remove('stale'); $('err').textContent = ''; $('hint').hidden = false;
   if (same) { syncButtons(); return true; }
-  notice = ''; rebuild();
+  notice = ''; if (autoEx) init = exampleFor(word);
+  rebuild();
   return true;
+}
+/* Original LC-3 (TRAP saves the PC in R7) or newer LC-3 (TRAP and RTI use the supervisor stack, Figure C.7). */
+let autoEx = true;                // true while the registers and memory are the untouched example values
+function setMode(nw, quiet) {
+  newer = nw;
+  document.querySelectorAll('input[name=ver]').forEach(r => { r.checked = (r.value === 'newer') === nw; });
+  FULL_VB[2] = nw ? 1340 : 1040;
+  cancelAnimationFrame(vbAnim); vb = FULL_VB.slice(); vbTarget = FULL_VB.slice(); dp.setAttribute('viewBox', vb.join(' '));
+  refs.addon.style.display = refs.addBase.style.display = nw ? '' : 'none';
+  $('subNewer').hidden = !nw; $('fsmNoteOrig').hidden = nw; $('fsmNoteNewer').hidden = !nw; $('stackregs').hidden = !nw;
+  rebuildFsm(); useFetch = null; hideCard();
+  autoEx = true; init = exampleFor(word); extraAddrs = new Set();
+  if (quiet) return;
+  history.replaceState(null, '', nw ? '#newer' : location.pathname + location.search);
+  notice = nw ? 'Now showing the newer LC-3: TRAP and RTI use the supervisor stack. The example values were reset.'
+              : 'Now showing the original LC-3: TRAP saves the return address in R7. The example values were reset.';
+  renderInstr(); rebuild();
 }
 function openDetail() {
   if (!$('optDetail').checked) { $('optDetail').checked = true; $('optDetail').onchange(); }
@@ -1804,14 +2109,24 @@ function openDetail() {
   else $('detail').scrollIntoView({ behavior:reduced() ? 'auto' : 'smooth' });
 }
 function setup() {
-  buildDatapath(); buildFsm();
+  buildDatapath(); rebuildFsm();
+  const hp = new URLSearchParams(location.hash.slice(1));
+  if (hp.has('newer')) setMode(true, true);
+  document.querySelectorAll('input[name=ver]').forEach(r => { r.onchange = () => { if (r.checked) { setMode(r.value === 'newer'); r.blur(); } }; });
+  ['PSR', 'SSP', 'USP'].forEach(n => { $('reg' + n).onchange = () => editStack(n); });
   const sel = $('preset');
   PRESETS.forEach(([g, list]) => {
     const og = document.createElement('optgroup'); og.label = g;
     list.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; og.appendChild(o); });
     sel.appendChild(og);
   });
-  sel.onchange = () => { $('instr').value = sel.value; setInstr(sel.value); sel.blur(); };
+  sel.onchange = () => {
+    // RTI needs its own starting values (supervisor mode, R6 on the supervisor stack), so moving to or from RTI reloads the examples.
+    const isRti = w => newer && (w >>> 12) === 8, swap = !autoEx && isRti(word) !== isRti(assemble(sel.value));
+    if (swap) { autoEx = true; extraAddrs = new Set(); }
+    $('instr').value = sel.value; setInstr(sel.value); sel.blur();
+    if (swap) { notice = 'The example values for this instruction were loaded, because the RTI example starts in supervisor mode.'; render(); }
+  };
   $('instr').value = sel.value;
   $('instr').oninput = () => {
     setInstr($('instr').value, true);
@@ -1841,7 +2156,7 @@ function setup() {
     extraAddrs.add(v); $('memnew').value = ''; render();
   };
   $('memnew').onkeydown = e => { if (e.key === 'Enter') $('memaddb').click(); };
-  $('restore').onclick = () => { init = initMachine(); extraAddrs = new Set(); rebuild(); };
+  $('restore').onclick = () => { autoEx = true; init = exampleFor(word); extraAddrs = new Set(); rebuild(); };
   refs.c_CONTROL.addEventListener('click', openDetail);
   refs.c_CONTROL.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(); } });
   $('optDim').onchange = applyDim;
@@ -1879,6 +2194,14 @@ function setup() {
   new ResizeObserver(() => document.documentElement.style.setProperty('--barh', $('bar').offsetHeight + 'px')).observe($('bar'));
   rebuild();
   $('optDetail').onchange();
+  // Links can open a mode, an instruction, and a step: #newer&instr=TRAP%20x25&step=5&fsm
+  if (hp.has('fsm')) { $('optDetail').checked = true; $('optDetail').onchange(); }
+  if (hp.get('instr')) {
+    const v = hp.get('instr'); $('instr').value = v;
+    sel.selectedIndex = [...sel.options].findIndex(o => o.value === v.trim());
+    setInstr(v);
+  }
+  if (+hp.get('step') > 0) { idx = Math.min(+hp.get('step') - 1, trace.steps.length - 1); sub = 0; render(); }
 }
 setup();
 </script>
